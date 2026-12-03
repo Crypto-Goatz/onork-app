@@ -134,6 +134,12 @@ export async function POST(req: NextRequest) {
     // ONE name, not two: the alias pair below it (course builder) exists only
     // to survive a slot correction mid-flight and is a cost, not a pattern.
     'CRM_AGENCY_SHARED_SECRET',
+    // THE SUB-ACCOUNT APP'S SHARED SECRET (app 6a7178a4…, "0ncore Agency Functions (Essentials)") — the app whose Custom
+    // Page IS the "0nCORE" item in every sub-account's menu. The portal's shared key ends 318d; until 2026-12-02 that
+    // value sat only in CRM_SUBACCT_CLIENT_SECRET, a name this list never tried, so every open of 0nCORE inside the CRM
+    // failed to decrypt and showed the sign-in screen. Same mis-slotting as the course builder above. Correct name first.
+    'CRM_SUBACCT_SHARED_SECRET',
+    'CRM_SUBACCT_CLIENT_SECRET',
   ] as const
 
   /** A Vercel encryption envelope stored as a value. Never a usable key. */
