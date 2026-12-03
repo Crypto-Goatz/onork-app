@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { headers } from 'next/headers'
 import AgencyDashboard from './AgencyDashboard'
 
 export const metadata = {
@@ -14,6 +15,10 @@ export const metadata = {
  */
 export default async function CrmAppPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  if (Object.keys(sp).length === 0) redirect('/crm/contacts')
+  // INSIDE THE CRM (2026-12-02): the CRM's Custom Page loads /crm in a frame and only the agency dashboard runs the SSO
+  // handshake (useSso). Redirecting the frame to /crm/contacts skipped the handshake, so 0nCORE always showed a sign-in
+  // screen inside the CRM. Browsers mark a frame load with Sec-Fetch-Dest: iframe; that load stays here.
+  const inFrame = (await headers()).get('sec-fetch-dest') === 'iframe'
+  if (Object.keys(sp).length === 0 && !inFrame) redirect('/crm/contacts')
   return <AgencyDashboard />
 }
