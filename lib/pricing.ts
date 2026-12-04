@@ -61,7 +61,7 @@ export const TIERS: Tier[] = [
     cadence: '/ month',
     tagline: 'For the solo operator ready to wire it up.',
     ctaLabel: 'Start with Starter',
-    ctaHref: '/api/billing/subscribe?tier=starter',
+    ctaHref: '/checkout?plan=starter',
     features: [
       'Everything in Free, plus —',
       'Unlimited connected services',
@@ -86,7 +86,7 @@ export const TIERS: Tier[] = [
     cadence: '/ month',
     tagline: 'The full 0nCore stack. Everything we ship lives here.',
     ctaLabel: 'Get Pro',
-    ctaHref: '/api/billing/subscribe?tier=pro',
+    ctaHref: '/checkout?plan=pro',
     highlight: true,
     features: [
       'Everything in Starter, plus —',
@@ -113,7 +113,7 @@ export const TIERS: Tier[] = [
     cadence: '/ month',
     tagline: 'Run 0nCore as your client-delivery layer.',
     ctaLabel: 'Go Agency',
-    ctaHref: '/api/billing/subscribe?tier=agency',
+    ctaHref: '/checkout?plan=agency',
     features: [
       'Everything in Pro, plus —',
       'Unlimited tool executions',
@@ -139,7 +139,7 @@ export const TIERS: Tier[] = [
     cadence: '/ month',
     tagline: 'Everything, unlimited — without the sales call.',
     ctaLabel: 'Get everything',
-    ctaHref: '/api/billing/subscribe?tier=enterprise',
+    ctaHref: '/checkout?plan=enterprise',
     features: [
       'Everything in Agency, plus —',
       'Unlimited sub-accounts',
@@ -204,4 +204,30 @@ export function tierAtLeast(have: TierSlug | null | undefined, need: TierSlug): 
 /** Runtime guard for a tier slug read out of the database. */
 export function isTierSlug(v: unknown): v is TierSlug {
   return typeof v === 'string' && TIERS.some((t) => t.slug === v)
+}
+
+/**
+ * THE CHECKOUT (Mike 2026-12-03: "integrate a full checkout experience"). 0nCore is sold as the CRM's SaaS plans: paying
+ * creates the customer's CRM account and installs 0n3 in it, which the older /api/billing/subscribe path never did. These
+ * are the CRM's Stripe payment links for each plan (agency Stripe). Annual = 10 months (two free), as set in the CRM.
+ * /checkout shows the plan; /api/billing/saas-start hands the buyer to the link with their email filled in; after paying,
+ * /api/billing/saas-sync reads the plan back from the CRM (through 0n3) and records it in location_plans.
+ */
+export type BillingInterval = 'month' | 'year'
+export const PAID_SLUGS: TierSlug[] = ['starter', 'pro', 'agency', 'enterprise']
+export const TRIAL_DAYS = 7
+export const SALE_LINKS: Record<Exclude<TierSlug, 'free'>, Record<BillingInterval, string>> = {
+  starter: { month: 'https://buy.stripe.com/7sYfZg2FadWj3Cccpu2wU0G', year: 'https://buy.stripe.com/7sY3cugw0cSfc8IfBG2wU0I' },
+  pro: { month: 'https://buy.stripe.com/bJedR8djOaK78WwfBG2wU0J', year: 'https://buy.stripe.com/fZufZg93y9G33CcgFK2wU0K' },
+  agency: { month: 'https://buy.stripe.com/8x27sKdjO2dBa0A6162wU0L', year: 'https://buy.stripe.com/fZueVc4NibOb1u489e2wU0M' },
+  enterprise: { month: 'https://buy.stripe.com/7sY00i7Zu19x4GgexC2wU0N', year: 'https://buy.stripe.com/3cIbJ0frW5pN2y80GM2wU0O' },
+}
+/** What the buyer pays per period, in cents. Annual is ten months. */
+export function periodCents(slug: TierSlug, interval: BillingInterval): number | null {
+  const t = getTier(slug)
+  if (!t || t.priceCents == null || t.priceCents === 0) return null
+  return interval === 'year' ? t.priceCents * 10 : t.priceCents
+}
+export function isPaidSlug(v: unknown): v is Exclude<TierSlug, 'free'> {
+  return typeof v === 'string' && (PAID_SLUGS as string[]).includes(v)
 }

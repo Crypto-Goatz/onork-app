@@ -8,50 +8,47 @@ interface AuthShellProps {
   footer?: ReactNode
 }
 
+/**
+ * THE SIGN-IN PAGES ARE THEIR OWN FULL PAGE (Mike 2026-12-03: "make sure that the login screen is on it's own full page.
+ * Image on one side and login on the other"). Left: the 0nCore visual (the brand grid animation, logo and what 0nCore
+ * does). Right: the form. Under 1024 px the visual folds away and the form fills the screen with the logo above it.
+ */
 export function AuthShell({ title, subtitle, children, footer }: AuthShellProps) {
   return (
-    <div className="min-h-screen bg-[#020810] text-white font-sans antialiased">
-      <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#020810] bg-grid px-4 py-12">
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute -top-40 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-[#7ed957]/[0.07] blur-3xl" />
-          <div className="absolute -bottom-40 right-1/4 h-60 w-60 rounded-full bg-[#00d4ff]/[0.06] blur-3xl" />
+    <div className="grid min-h-screen bg-[#0d1117] font-sans text-white antialiased lg:grid-cols-2">
+      <aside className="relative hidden overflow-hidden border-r border-white/[0.06] lg:block" aria-hidden>
+        <video className="absolute inset-0 h-full w-full object-cover opacity-60" src="/brand/grid-bg.mp4" autoPlay muted loop playsInline poster="/brand/oncore-hero.jpg" />
+        <div className="absolute inset-0 bg-gradient-to-br from-[#0d1117]/40 via-[#0d1117]/70 to-[#0d1117]" />
+        <div className="absolute -left-24 top-1/3 h-96 w-96 rounded-full bg-[#6EE05A]/[0.12] blur-3xl" />
+        <div className="relative z-10 flex h-full flex-col justify-between p-12 xl:p-16">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/0ncore-logo-dark.png" alt="" className="h-10 w-auto self-start" />
+          <div className="max-w-md">
+            <h2 className="text-4xl font-black leading-tight tracking-tight xl:text-5xl">Run every client from <span className="text-[#6EE05A]">one chat.</span></h2>
+            <ul className="mt-8 space-y-4 text-base text-white/75">
+              <li className="flex gap-3"><span className="mt-2 h-2 w-2 flex-none rounded-full bg-[#6EE05A]" />0nCore plans the work and prices it.</li>
+              <li className="flex gap-3"><span className="mt-2 h-2 w-2 flex-none rounded-full bg-[#6EE05A]" />It runs once you approve, never before.</li>
+              <li className="flex gap-3"><span className="mt-2 h-2 w-2 flex-none rounded-full bg-[#6EE05A]" />Your CRM, your apps and your AI in one place.</li>
+            </ul>
+          </div>
+          <p className="text-sm text-white/40">0nCore · the AI agency CRM</p>
         </div>
+      </aside>
 
-        <Link
-          href="/"
-          aria-label="0nCore"
-          className="relative z-10 mb-8 flex items-center justify-center"
-        >
-          <span className="relative flex h-16 w-44 items-center justify-center">
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#7ed957]/40 animate-logo-ring"
-            />
-            <span
-              aria-hidden
-              className="pointer-events-none absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#7ed957] animate-logo-dot"
-            />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/brand/0ncore-logo-dark.png"
-              alt="0nCore"
-              className="relative h-10 w-auto object-contain animate-logo-entrance"
-            />
-          </span>
+      <main className="relative flex min-h-screen flex-col items-center justify-center px-6 py-12 sm:px-10">
+        <Link href="/" aria-label="0nCore home" className="mb-10 lg:hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/0ncore-logo-dark.png" alt="0nCore" className="h-10 w-auto" />
         </Link>
-
-        <div className="relative z-10 w-full max-w-md rounded-2xl border border-white/[0.08] bg-white/[0.03] p-8 shadow-2xl shadow-black/40 backdrop-blur-xl">
-          <div className="mb-6 text-center">
-            <h1 className="text-2xl font-black tracking-tight">
-              <span className="bg-gradient-to-br from-[#7ed957] via-[#00d4ff] to-[#a78bfa] bg-clip-text text-transparent">{title}</span>
-            </h1>
-            {subtitle && <p className="mt-1 text-sm text-white/45">{subtitle}</p>}
+        <div className="w-full max-w-sm">
+          <div className="mb-8">
+            <h1 className="text-3xl font-black tracking-tight">{title}</h1>
+            {subtitle && <p className="mt-2 text-sm text-white/55">{subtitle}</p>}
           </div>
           {children}
+          {footer && <div className="mt-8 text-sm text-white/50">{footer}</div>}
         </div>
-
-        {footer && <div className="relative z-10 mt-8 text-xs text-white/45">{footer}</div>}
-      </div>
+      </main>
     </div>
   )
 }

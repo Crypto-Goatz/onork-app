@@ -367,8 +367,10 @@ export async function middleware(request: NextRequest) {
   if (user && (request.nextUrl.pathname === '/login' || request.nextUrl.pathname === '/signup')) {
     const next = request.nextUrl.searchParams.get('next')
     const url = request.nextUrl.clone()
-    url.pathname = next && next.startsWith('/') && !next.startsWith('//') ? next : '/crm'
-    url.search = ''
+    // A next with a query (e.g. /checkout?plan=pro) keeps its query: put into pathname whole it became "/checkout%3Fplan=pro".
+    const safe = next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? new URL(next, request.nextUrl.origin) : null
+    url.pathname = safe && safe.origin === request.nextUrl.origin ? safe.pathname : '/crm'
+    url.search = safe && safe.origin === request.nextUrl.origin ? safe.search : ''
     return withCookies(NextResponse.redirect(url))
   }
 

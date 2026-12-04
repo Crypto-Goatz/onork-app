@@ -14,6 +14,7 @@ const SELF_NAV_ROUTES = [
   '/signup',
   '/forgot-password',
   '/reset-password',
+  '/checkout', // its own header (app/checkout/page.tsx)
 ]
 
 export function PublicNavWrapper() {
