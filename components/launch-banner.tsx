@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import { X, Rocket, ArrowRight } from 'lucide-react'
 import Link from 'next/link'
 
-const EXCLUDED_PREFIXES = ['/dashboard', '/console', '/crm', '/canvas', '/welcome', '/tools', '/auth', '/admin', '/embed', '/vip']
+const EXCLUDED_PREFIXES = ['/dashboard', '/console', '/crm', '/canvas', '/welcome', '/tools', '/auth', '/admin', '/embed', '/vip', '/login', '/signup', '/forgot-password', '/reset-password', '/checkout'] // sign-in and checkout are their own full pages (2026-12-03)
 const STORAGE_KEY = '0n_launched_banner_dismissed_v1'
 /** Same fact as STORAGE_KEY, in the one store the server can also read. */
 export const LAUNCH_BANNER_COOKIE = '0n_launch_banner_dismissed'

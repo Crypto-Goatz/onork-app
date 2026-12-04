@@ -39,7 +39,8 @@ export function GroqBanner() {
     pathname?.startsWith('/admin') ||
     pathname?.startsWith('/welcome') ||
     pathname?.startsWith('/embed') ||
-    pathname?.startsWith('/vip')
+    pathname?.startsWith('/vip') ||
+    ['/login', '/signup', '/forgot-password', '/reset-password', '/checkout'].some((x) => pathname?.startsWith(x)) // own full pages
 
   useEffect(() => {
     let cancelled = false
