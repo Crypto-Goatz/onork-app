@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import HCaptchaBox from '@/components/security/HCaptchaBox'
+import ResendConfirmation from '@/components/auth/ResendConfirmation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Mail, Lock } from 'lucide-react'
@@ -30,11 +31,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [unconfirmed, setUnconfirmed] = useState(false)
-  const [resent, setResent] = useState(false)
-  const resendConfirmation = async () => {
-    try { await fetch('/api/auth/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'resend', email }) }) } catch { /* same UI either way */ }
-    setResent(true)
-  }
   const [loading, setLoading] = useState(false)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
   const [captchaOn, setCaptchaOn] = useState(false)
@@ -188,9 +184,7 @@ export default function LoginPage() {
     >
       <AuthError message={error} />
       {unconfirmed && (
-        <p className="mt-2 text-sm text-white/70">
-          {resent ? 'Sent again — check spam if it is not there in a minute.' : <button type="button" onClick={resendConfirmation} className="underline">Send the confirmation email again</button>}
-        </p>
+        <ResendConfirmation email={email} className="mt-2 text-sm text-white/70" />
       )}
 
       <div className="space-y-2">

@@ -22,6 +22,7 @@ import { ArrowRight, AlertCircle, Sparkles } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import ProvisioningTakeover from './ProvisioningTakeover'
 import HCaptchaBox from '@/components/security/HCaptchaBox'
+import ResendConfirmation from '@/components/auth/ResendConfirmation'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -74,7 +75,6 @@ export default function SignupCinematic({
   const [submitting, setSubmitting] = useState(false)
   const [apiDone, setApiDone] = useState(false)
   const [sentTo, setSentTo] = useState<string | null>(null)
-  const [resending, setResending] = useState(false)
   const [resendNote, setResendNote] = useState<string | null>(null)
 
   // Stash ref cookie once
@@ -169,19 +169,7 @@ export default function SignupCinematic({
           <h1 className="mt-6 text-3xl font-black tracking-tight">Check your email</h1>
           <p className="mt-3 text-white/70">We sent a confirmation link to <span className="font-semibold text-white">{sentTo}</span>. One click and your account is live — nothing is set up until then.</p>
           {resendNote && <p className="mt-3 text-sm text-amber-300">{resendNote}</p>}
-          <button
-            type="button"
-            disabled={resending}
-            onClick={async () => {
-              setResending(true); setResendNote(null)
-              try { await fetch('/api/auth/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'resend', email: sentTo }) }); setResendNote('Sent again. Check spam if it is not there in a minute.') }
-              catch { setResendNote('Could not resend right now.') }
-              finally { setResending(false) }
-            }}
-            className="mt-6 rounded-xl border border-white/20 px-5 py-2.5 text-sm font-semibold text-white/90 hover:bg-white/10 disabled:opacity-50"
-          >
-            {resending ? 'Sending…' : 'Send it again'}
-          </button>
+          <ResendConfirmation email={sentTo} label="Send it again" className="mt-6 text-sm font-semibold text-white/90" />
           <p className="mt-6 text-xs text-white/40">Wrong address? <Link href="/signup" className="underline" onClick={() => setSentTo(null)}>Start over</Link></p>
         </div>
       </main>

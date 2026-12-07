@@ -5,12 +5,17 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Mail, ArrowLeft, Check } from 'lucide-react'
 import { AuthShell, AuthInput, AuthButton, AuthError } from '@/components/auth/AuthShell'
+import HCaptchaBox from '@/components/security/HCaptchaBox'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
+  // The shared auth project refuses a reset without an hCaptcha token (2026-12-07, measured: /auth/v1/recover → captcha_failed).
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const [captchaOn, setCaptchaOn] = useState(false)
+  const [round, setRound] = useState(0) // a used token cannot be ticked again: remount the widget
   const supabase = createClient()
 
   async function handleSubmit(e: React.FormEvent) {
@@ -18,12 +23,14 @@ export default function ForgotPasswordPage() {
     setError('')
     setLoading(true)
 
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: `${window.location.origin}/reset-password`,
+      ...(captchaToken ? { captchaToken } : {}),
     })
 
     if (resetError) {
-      setError(resetError.message)
+      setError(/captcha/i.test(resetError.message) ? 'Please complete the human check and try again.' : resetError.message)
+      setCaptchaToken(null); setRound((r) => r + 1)
       setLoading(false)
       return
     }
@@ -69,7 +76,10 @@ export default function ForgotPasswordPage() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
-        <AuthButton type="submit" loading={loading}>
+        <div className="flex justify-center">
+          <HCaptchaBox key={round} theme="dark" onToken={(t, meta) => { setCaptchaToken(t); setCaptchaOn(meta.configured) }} />
+        </div>
+        <AuthButton type="submit" loading={loading} disabled={captchaOn && !captchaToken}>
           Send reset link
         </AuthButton>
       </form>
