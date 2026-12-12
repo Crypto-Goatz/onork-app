@@ -26,6 +26,8 @@ export type TrackEvent =
   | 'doc_read'
   | 'section_depth'        // scroll milestones
   | 'video_play'
+  | 'modules_view'         // /crm/modules opened
+  | 'modules_change'       // a module pick was applied (or dry-run)
 
 type Props = Record<string, string | number | boolean | null | undefined>
 
