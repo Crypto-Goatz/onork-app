@@ -427,6 +427,7 @@ export const config = {
     '/log/:path*',
     '/plans',
     '/plans/:path*',
+    '/modules',
     '/scan',
     '/scan/:path*',
     '/p/:path*',
