@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowRight, Check, Info, Loader2, Lock, Minus, Plus, RotateCcw, Zap } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Check, Info, Loader2, Lock, Minus, Plus, RotateCcw, Sparkles, Zap } from 'lucide-react'
 import { useSso, authHeaders } from './useSso'
-import { normalizeSelection, withoutModule, diffSelection, priceSelection, applyPriceOverrides } from '@/lib/saas/crm-modules'
+import { normalizeSelection, withoutModule, diffSelection, priceSelection, applyPriceOverrides, reachesTier, type TierOffer } from '@/lib/saas/crm-modules'
 import { track } from '@/lib/track'
 
 /**
@@ -25,6 +25,8 @@ interface Mod {
 interface Account { locationId: string; canChange: boolean; modules: string[]; source: string; monthlyCents: number; readError?: string }
 
 const money = (c: number) => `$${(c / 100).toFixed(c % 100 ? 2 : 0)}`
+/** What the tiers carry that modules never do, in the words a customer would use. */
+const TIER_EXTRAS = ['client portal', 'custom objects and reports', 'documents and contracts', 'webinars', 'online stores', 'loyalty', 'your branded mobile app']
 const ORDER = ['Base', 'Conversations', 'Marketing', 'Sales', 'Payments', 'Sites', 'Automation', 'Content', 'Growth', 'AI']
 
 export default function ModulePicker() {
@@ -32,6 +34,8 @@ export default function ModulePicker() {
   const [catalogue, setCatalogue] = useState<Mod[] | null>(null)
   const [account, setAccount] = useState<Account | null>(null)
   const [live, setLive] = useState(false)
+  const [runs, setRuns] = useState(100)
+  const [tier, setTier] = useState<TierOffer | null>(null)
   const [picked, setPicked] = useState<string[]>(normalizeSelection([]))
   const [reviewing, setReviewing] = useState(false)
   const [confirmOff, setConfirmOff] = useState(false)
@@ -46,6 +50,8 @@ export default function ModulePicker() {
       .then((j) => {
         if (!on) return
         setCatalogue(j.catalogue); setLive(!!j.live); setAccount(j.account)
+        if (j.runsIncluded) setRuns(j.runsIncluded)
+        if (j.tier) setTier(j.tier)
         if (j.account?.modules) setPicked(normalizeSelection(j.account.modules))
         track('modules_view', { authed: !!j.account, modules: j.account?.modules?.length ?? 0 })
       })
@@ -74,6 +80,8 @@ export default function ModulePicker() {
   const before = useMemo(() => priceSelection(current, prices).monthlyCents, [current, prices])
   const after = useMemo(() => priceSelection(picked, prices).monthlyCents, [picked, prices])
   const changed = diff.adding.length + diff.removing.length > 0
+  // Past the tier's price the pick is offered the tier instead: modules never add up to a cheaper Pro.
+  const overTier = !!tier && reachesTier(after, tier)
   const byKey = useMemo(() => new Map((catalogue ?? []).map((m) => [m.key, m])), [catalogue])
   const groups = useMemo(() => ORDER.map((c) => [c, (catalogue ?? []).filter((m) => m.category === c)] as const).filter(([, l]) => l.length), [catalogue])
 
@@ -116,6 +124,7 @@ export default function ModulePicker() {
         <h1 className="text-[20px] font-bold text-[color:var(--oc-ink)]">Pay only for the parts of the CRM you use</h1>
         <p className="mt-0.5 text-[12.5px] leading-relaxed text-[color:var(--oc-text)]/70">
           Every CRM feature is a module. Add one or drop one at any time, and the change shows up in your CRM right away. Upgrades are prorated to the day.
+          Every module plan includes {runs.toLocaleString('en-US')} runs a month{tier ? `; ${tier.name} and up include more` : ''}.
         </p>
 
         {standalone && (
@@ -178,7 +187,23 @@ export default function ModulePicker() {
           </section>
         ))}
 
-        {reviewing && changed && (
+        {overTier && tier && (
+          <section className="oc-card mt-6 border-l-4 border-l-[color:var(--oc-green-d)] p-4 sm:p-5">
+            <h2 className="flex items-center gap-1.5 text-[13px] font-bold text-[color:var(--oc-ink)]">
+              <Sparkles className="h-3.5 w-3.5 text-[color:var(--oc-green-d)]" /> {tier.name} costs less than this pick
+            </h2>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-[color:var(--oc-text)]/80">
+              These modules come to {money(after)} a month. {tier.name} is {money(tier.priceCents)} a month and includes every module here, plus{' '}
+              {tier.runs.toLocaleString('en-US')} runs instead of {runs.toLocaleString('en-US')}, and {TIER_EXTRAS.join(', ')}.
+            </p>
+            <a href={tier.href} target="_blank" rel="noopener" onClick={() => track('modules_change', { mode: 'tier_offer', monthly_cents: after })}
+              className="oc-btn mt-3 inline-flex items-center gap-2 px-4 py-2.5 text-[13px]">
+              Get {tier.name} for {money(tier.priceCents)}/mo <ArrowRight className="h-3.5 w-3.5" />
+            </a>
+          </section>
+        )}
+
+        {reviewing && changed && !overTier && (
           <section className="oc-card mt-6 p-4 sm:p-5">
             <h2 className="text-[13px] font-bold text-[color:var(--oc-ink)]">Your change</h2>
             <ul className="mt-2 space-y-1 text-[12.5px] text-[color:var(--oc-text)]/80">
@@ -222,7 +247,11 @@ export default function ModulePicker() {
                 <RotateCcw className="h-3 w-3" /> Undo changes
               </button>
             )}
-            {!reviewing ? (
+            {overTier && tier ? (
+              <a href={tier.href} target="_blank" rel="noopener" className="oc-btn ml-auto inline-flex items-center gap-2 px-4 py-2.5 text-[13px]">
+                Get {tier.name} for {money(tier.priceCents)}/mo <ArrowRight className="h-3.5 w-3.5" />
+              </a>
+            ) : !reviewing ? (
               <button onClick={() => setReviewing(true)} disabled={!changed || !account} className="oc-btn ml-auto inline-flex items-center gap-2 px-4 py-2.5 text-[13px] disabled:opacity-40">
                 Review change <ArrowRight className="h-3.5 w-3.5" />
               </button>

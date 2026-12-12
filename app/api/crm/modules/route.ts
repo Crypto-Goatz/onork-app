@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
-import { applyChange, catalogueFor, currentModules, isLive, loadModulePrices, planChange } from '@/lib/saas/crm-modules-server'
+import { applyChange, catalogueFor, currentModules, isLive, loadModulePrices, moduleRuns, planChange, proOffer } from '@/lib/saas/crm-modules-server'
 import { priceSelection } from '@/lib/saas/crm-modules'
 
 /**
@@ -29,10 +29,11 @@ export async function GET(req: NextRequest) {
   const prices = await loadModulePrices()
   const catalogue = catalogueFor(prices)
   const w = who(req)
-  if (!w) return NextResponse.json({ ok: true, live: isLive(), catalogue, account: null })
+  const plan = { runsIncluded: moduleRuns(), tier: proOffer() }
+  if (!w) return NextResponse.json({ ok: true, live: isLive(), catalogue, ...plan, account: null })
   const cur = await currentModules(w.locationId, w.companyId)
   return NextResponse.json({
-    ok: true, live: isLive(), catalogue,
+    ok: true, live: isLive(), catalogue, ...plan,
     account: { locationId: w.locationId, canChange: w.role !== 'user', modules: cur.modules, source: cur.source, monthlyCents: priceSelection(cur.modules, prices).monthlyCents, ...(cur.error ? { readError: cur.error } : {}) },
   })
 }

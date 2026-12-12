@@ -3,9 +3,11 @@ import { createServiceClient } from '@/lib/connect/service-client'
 import { getValidAgencyToken } from '@/lib/crm/agency-token'
 import { vipDiscounts, isVipEmail } from '@/lib/billing/vip'
 import { AGENCY_BILLING } from '@/lib/agency-billing'
+import { getTier } from '@/lib/pricing'
 import {
   CRM_MODULES, CRM_PRODUCTS, MODULES_BY_KEY, applyPriceOverrides, diffSelection, lookupKeyFor, modulesFromProducts,
-  normalizeSelection, priceSelection, productsFor, type CrmProduct, type PricedSelection, type SelectionDiff,
+  normalizeSelection, priceSelection, productsFor, reachesTier, MODULE_RUNS_PER_MONTH,
+  type CrmProduct, type PricedSelection, type SelectionDiff, type TierOffer,
 } from './crm-modules'
 
 /**
@@ -51,6 +53,17 @@ export function catalogueFor(prices: Map<string, number>) {
     requires: m.requires ?? [], base: !!m.base, usageBilled: !!m.usageBilled, enforcedBy: m.enforcedBy, products: m.products,
   }))
 }
+
+/**
+ * The tier a big pick is offered instead. Price and checkout link come from lib/pricing.ts (one Pro price everywhere);
+ * the run allowance is Mike's Pro profile (2026-12-12: "pro will be 97 / 5000").
+ */
+export function proOffer(): TierOffer {
+  const t = getTier('pro')
+  return { slug: 'pro', name: t?.name ?? 'Pro', priceCents: t?.priceCents ?? 9700, href: t?.ctaHref ?? '/checkout?plan=pro', runs: 5000 }
+}
+
+export const moduleRuns = () => MODULE_RUNS_PER_MONTH
 
 // ── What the account has ──────────────────────────────────────────────────────────────────────────────────────────────
 export interface LocationRecord {
@@ -141,6 +154,11 @@ export interface ChangePlan {
   after: PricedSelection
   /** Modules the CRM cannot switch per account (they move between two SaaS plans instead). */
   manual: string[]
+  /** Runs a month a module plan includes, whatever is picked. */
+  runsIncluded: number
+  /** The tier offered once the pick costs as much; when `reachesTier`, the pick cannot be bought as modules. */
+  tier: TierOffer
+  reachesTier: boolean
 }
 
 export async function planChange(who: Who, wanted: string[]): Promise<ChangePlan & { readError?: string }> {
@@ -151,6 +169,7 @@ export async function planChange(who: Who, wanted: string[]): Promise<ChangePlan
     dryRun: !isLive(), current: cur.modules, next, diff: diffSelection(cur.modules, next),
     before: priceSelection(cur.modules, prices), after: priceSelection(next, prices),
     manual: next.filter((k) => MODULES_BY_KEY.get(k)?.enforcedBy === 'ceiling_plan'),
+    runsIncluded: MODULE_RUNS_PER_MONTH, tier: proOffer(), reachesTier: reachesTier(priceSelection(next, prices).monthlyCents, proOffer()),
     ...(cur.error ? { readError: cur.error } : {}),
   }
 }
@@ -167,6 +186,10 @@ export type ApplyResult =
  */
 export async function applyChange(who: Who, wanted: string[], opts: { confirmRemovals?: boolean; returnUrl: string }): Promise<ApplyResult> {
   const plan = await planChange(who, wanted)
+  if (plan.reachesTier) {
+    const t = plan.tier
+    return { ok: false, status: 409, error: `This comes to $${(plan.after.monthlyCents / 100).toFixed(0)} a month. ${t.name} is $${(t.priceCents / 100).toFixed(0)} a month and includes all of it, plus ${t.runs.toLocaleString('en-US')} runs, so pick ${t.name} instead.` }
+  }
   if (plan.diff.productsOff.length && !opts.confirmRemovals) {
     return { ok: false, status: 409, error: 'This change switches off parts of the CRM this account uses. Confirm the removals to go ahead.' }
   }

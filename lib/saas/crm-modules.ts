@@ -86,6 +86,32 @@ export const CRM_MODULES: CrmModule[] = [
   { key: 'ai', name: 'AI tools', blurb: 'Voice AI, Conversation AI, Agent Studio and Content AI working inside your CRM.', category: 'AI', priceCents: 1500, products: [], usageBilled: true, enforcedBy: 'ceiling_plan' },
 ]
 
+
+/**
+ * WHAT MODULES NEVER ADD UP TO (Mike 2026-12-12: "selecting everything puts it below the second and third tier").
+ * In the CRM, Pro, Agency and Enterprise carry identical permissions, so what makes a tier worth more is not CRM
+ * products: it is runs, sub-clients, AI and the plan features below. Modules therefore get:
+ *   - the Free run allowance, never a tier's (more runs = a tier);
+ *   - a ceiling SaaS plan WITHOUT the tier-only features (client portal and the rest of this list);
+ *   - a cap: a pick that reaches the Pro price is offered Pro instead, and the server refuses to sell it as modules.
+ */
+export const MODULE_RUNS_PER_MONTH = 100
+
+/** Plan features (not products) kept for the tiers. Read from the agency's Pro/Agency/Enterprise plans on 2026-12-12. */
+export const TIER_ONLY_FEATURES = [
+  'client-portal', 'custom-objects', 'custom-reports', 'private-integrations', 'documents-contracts',
+  'webinars', 'stores', 'loyalty', 'meeting-room', 'video-testimonials', 'mobile-app',
+] as const
+
+/** AI plan features: on only in the AI ceiling plan, which the AI tools module moves an account onto. */
+export const AI_FEATURES = ['ai-studio', 'agent-studio', 'voice-ai', 'conversation-ai', 'content-ai', 'funnels-ai', 'reviews-ai', 'ask-ai'] as const
+
+/** The Pro tier a pick is compared against. Price and link come from lib/pricing.ts so there is one Pro price. */
+export interface TierOffer { slug: string; name: string; priceCents: number; href: string; runs: number }
+
+/** True when the pick costs as much as the tier or more: the page offers the tier and the server will not sell the pick. */
+export const reachesTier = (monthlyCents: number, tier: Pick<TierOffer, 'priceCents'>) => monthlyCents >= tier.priceCents
+
 export const MODULES_BY_KEY = new Map(CRM_MODULES.map((m) => [m.key, m]))
 export const BASE_KEYS = CRM_MODULES.filter((m) => m.base).map((m) => m.key)
 
