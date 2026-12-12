@@ -11,7 +11,7 @@
  *   disclosure_violation_caught  -1.00 (rejected)
  *
  * Daily cron promotes pairs with score>=0.8 to source='curated'. Curated set
- * exports to engine/training-feed for Ollama fine-tune. Production stays on
+ * exports to engine/training-feed for fine-tuning. Production stays on
  * Groq until per-domain A/B shows local wins.
  *
  * INPUTS ARE ALREADY REDACTED — caller passes the post-scrubber output.

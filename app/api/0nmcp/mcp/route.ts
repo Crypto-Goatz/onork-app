@@ -199,7 +199,7 @@ const TOOLS = [
   t('sxo_generate_report', 'Generate full SXO Living DOM report', { url: s, email: s }, ['url']),
 
   // ── AI ──
-  t('ai_generate_text', 'Generate text with AI (Groq/Ollama)', { prompt: s, model: s, maxTokens: n }, ['prompt']),
+  t('ai_generate_text', 'Generate text with AI (Groq)', { prompt: s, model: s, maxTokens: n }, ['prompt']),
   t('ai_council_debate', 'Run multi-AI council debate', { question: s, providers: a() }, ['question']),
   t('ai_score_lead', 'AI-score a lead 1-100', { contactId: s, email: s }, ['email']),
   t('ai_generate_email', 'Generate personalized email copy', { to: s, context: s, tone: s }, ['to', 'context']),

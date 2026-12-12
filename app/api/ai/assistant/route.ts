@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
-const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434'
-const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.1'
 
 const SYSTEM_PROMPT = `You are 0nAI — the AI that runs businesses. You have access to 819 tools across 54 services through the 0nMCP orchestration engine.
 
@@ -43,44 +41,7 @@ export async function POST(req: Request) {
   const businessName = user.user_metadata?.business_name || 'your business'
 
   try {
-    // Try Ollama
-    const ollamaRes = await fetch(`${OLLAMA_URL}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: OLLAMA_MODEL,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT + `\n\nThe user's business is: ${businessName}` },
-          { role: 'user', content: message },
-        ],
-        stream: false,
-        options: { temperature: 0.5, num_predict: 1024 },
-      }),
-      signal: AbortSignal.timeout(30000),
-    }).catch(() => null)
-
-    if (ollamaRes?.ok) {
-      const data = await ollamaRes.json()
-      const text = data.message?.content || ''
-
-      // Extract action if present
-      const actionMatch = text.match(/\[ACTION:(\w+)\]/)
-      const action = actionMatch?.[1] || undefined
-      const cleanText = text.replace(/\[ACTION:\w+\]\s*/g, '').trim()
-
-      // If action detected, execute it
-      if (action) {
-        await executeAction(action, message, user)
-      }
-
-      return NextResponse.json({
-        response: cleanText,
-        action,
-        provider: 'ollama',
-      })
-    }
-
-    // Fallback — smart template responses
+    // Smart template responses
     const response = getSmartResponse(message, businessName)
     return NextResponse.json({ ...response, provider: 'template' })
 

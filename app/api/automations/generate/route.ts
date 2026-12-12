@@ -1,7 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
 
-const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434'
-const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.1'
 
 const SYSTEM_PROMPT = `You are the 0nAI automation architect. You generate .0n SWITCH files from natural language descriptions.
 
@@ -119,37 +117,6 @@ export async function POST(req: Request) {
         } catch {
           const match = text.match(/\{[\s\S]*\}/)
           if (match) { workflow = JSON.parse(match[0]); provider = 'groq' }
-        }
-      }
-    }
-
-    // Try Ollama (local, if running)
-    if (!workflow) {
-      const ollamaRes = await fetch(`${OLLAMA_URL}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: OLLAMA_MODEL,
-          messages: [
-            { role: 'system', content: SYSTEM_PROMPT },
-            { role: 'user', content: `Generate a .0n SWITCH file for this automation:\n\n${prompt}` },
-          ],
-          stream: false,
-          options: { temperature: 0.3, num_predict: 4096 },
-          format: 'json',
-        }),
-        signal: AbortSignal.timeout(60000),
-      }).catch(() => null)
-
-      if (ollamaRes?.ok) {
-        const data = await ollamaRes.json()
-        const text = data.message?.content || ''
-        try {
-          workflow = JSON.parse(text)
-          provider = 'ollama'
-        } catch {
-          const match = text.match(/\{[\s\S]*\}/)
-          if (match) { workflow = JSON.parse(match[0]); provider = 'ollama' }
         }
       }
     }

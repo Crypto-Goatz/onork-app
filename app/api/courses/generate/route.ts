@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
-const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434'
-const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.1'
 
 export async function POST(req: Request) {
   const supabase = await createClient()
@@ -34,33 +32,7 @@ Return ONLY valid JSON in this exact format:
 Make the course practical, actionable, and immediately useful. Each lesson title should be specific and outcome-oriented, not vague. The course should progressively build skills from beginner to advanced.`
 
   try {
-    // Try Ollama first
-    const ollamaRes = await fetch(`${OLLAMA_URL}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: OLLAMA_MODEL,
-        messages: [
-          { role: 'system', content: 'You are a course curriculum designer. Return ONLY valid JSON.' },
-          { role: 'user', content: prompt },
-        ],
-        stream: false,
-        options: { temperature: 0.4, num_predict: 4096 },
-        format: 'json',
-      }),
-      signal: AbortSignal.timeout(60000),
-    }).catch(() => null)
-
-    if (ollamaRes?.ok) {
-      const data = await ollamaRes.json()
-      const text = data.message?.content || ''
-      try {
-        const course = JSON.parse(text)
-        return NextResponse.json({ course, provider: 'ollama' })
-      } catch {}
-    }
-
-    // Try Groq (FREE cloud fallback)
+    // Groq (free cloud model)
     const groqPool = (process.env.GROQ_API_KEYS || process.env.GROQ_API_KEY || '').split(',').filter(Boolean)
     if (groqPool.length > 0) {
       const groqKey = groqPool[Math.floor(Math.random() * groqPool.length)].trim()
