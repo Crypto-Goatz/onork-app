@@ -28,6 +28,7 @@ export default function LocationsPage() {
   const [loading, setLoading] = useState(true)
   const [switching, setSwitching] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [switchError, setSwitchError] = useState('')
 
   useEffect(() => {
     fetch('/api/console/locations')
@@ -46,15 +47,24 @@ export default function LocationsPage() {
       return
     }
     setSwitching(id)
+    setSwitchError('')
     try {
-      await fetch('/api/console/locations', {
+      const res = await fetch('/api/console/locations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ locationId: id }),
       })
+      if (!res.ok) {
+        // The server refused or could not save. Say so; do not reload as if it worked.
+        const data = await res.json().catch(() => null)
+        setSwitchError((data && typeof data.error === 'string' && data.error) || `Could not switch accounts (${res.status}).`)
+        setSwitching(null)
+        return
+      }
       // Hard-reload to /dashboard so every page re-reads the new scope fresh.
       window.location.href = '/dashboard'
     } catch {
+      setSwitchError('Could not reach the server to switch accounts.')
       setSwitching(null)
     }
   }
@@ -96,6 +106,12 @@ export default function LocationsPage() {
             pipeline, and automation re-reads from the location you select here.
           </p>
         </div>
+
+        {switchError && (
+          <div role="alert" className="mb-6 rounded-xl border border-red-500/30 bg-red-500/5 px-5 py-3 text-sm text-red-300">
+            {switchError}
+          </div>
+        )}
 
         {/* Current indicator */}
         {active && (

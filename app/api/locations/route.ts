@@ -1,12 +1,18 @@
-import { createClient } from '@/lib/supabase/server'
+import { verifyAdmin } from '@/lib/admin-gate'
 
 const CRM_API = 'https://services.leadconnectorhq.com'
 const CRM_VERSION = '2021-07-28'
 
+/**
+ * Every sub-account under the agency key: name, email, phone. Admins only.
+ * Until 2026-12-12 any signed-in customer could read this list. A customer's
+ * own accounts come from /api/crm/my-locations and /api/console/locations.
+ */
 export async function GET() {
-  const supabase = await createClient()
-  const user = (await supabase.auth.getSession()).data.session?.user ?? null
-  if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  const gate = await verifyAdmin()
+  if (!gate.ok) {
+    return Response.json({ error: gate.userId ? 'Admins only.' : 'Unauthorized' }, { status: gate.userId ? 403 : 401 })
+  }
 
   const pit = process.env.CRM_AGENCY_PIT || process.env.CRM_PIT || ''
   const companyId = process.env.CRM_COMPANY_ID || ''

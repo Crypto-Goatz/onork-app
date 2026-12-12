@@ -60,18 +60,32 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   }, [urlLocationId, supabase])
 
   const switchLocation = useCallback(async (id: string) => {
+    const previous = locationId
     setLocationId(id)
     setRefreshKey(prev => prev + 1)
 
-    // Update profile in Supabase
-    const user = (await supabase.auth.getSession()).data.session?.user ?? null
-    if (user) {
-      await supabase
-        .from('profiles')
-        .update({ crm_location_id: id })
-        .eq('id', user.id)
+    // The server checks that this login may use that account, then saves it.
+    // A browser write to profiles.crm_location_id is refused by the database,
+    // so the old direct update failed without a word.
+    let ok = false
+    let reason = ''
+    try {
+      const res = await fetch('/api/console/locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locationId: id }),
+      })
+      ok = res.ok
+      if (!ok) reason = ((await res.json().catch(() => null)) as { error?: string } | null)?.error || `status ${res.status}`
+    } catch (e) {
+      reason = e instanceof Error ? e.message : 'network error'
     }
-  }, [supabase])
+    if (!ok) {
+      setLocationId(previous)
+      setRefreshKey(prev => prev + 1)
+      throw new Error(`Could not switch accounts: ${reason}`)
+    }
+  }, [locationId])
 
   return (
     <LocationContext.Provider value={{ locationId, switchLocation, refreshKey, loading }}>

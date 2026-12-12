@@ -66,6 +66,7 @@ export default function ChatPage() {
   const [subLocations, setSubLocations] = useState<SubLocation[]>([])
   const [activeLocation, setActiveLocation] = useState<string>('')
   const [switchingLocation, setSwitchingLocation] = useState(false)
+  const [switchError, setSwitchError] = useState('')
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const cmdInputRef = useRef<HTMLInputElement>(null)
@@ -186,15 +187,33 @@ export default function ChatPage() {
   }
 
   async function switchLocation(locationId: string) {
+    const previous = activeLocation
     setSwitchingLocation(true)
+    setSwitchError('')
     setActiveLocation(locationId)
 
-    const { data: { session: __sess } } = await supabase.auth.getSession()
-  const user = __sess?.user ?? null
-    if (user) {
-      await supabase.from('profiles').update({
-        crm_location_id: locationId,
-      }).eq('id', user.id)
+    // The server decides whether this login may use that account, and saves it.
+    // (A browser write to profiles.crm_location_id is refused by the database.)
+    let failed = ''
+    try {
+      const res = await fetch('/api/console/locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locationId }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        failed = (data && typeof data.error === 'string' && data.error) || `Could not switch accounts (${res.status}).`
+      }
+    } catch {
+      failed = 'Could not reach the server to switch accounts.'
+    }
+
+    if (failed) {
+      setActiveLocation(previous)
+      setSwitchError(failed)
+      setSwitchingLocation(false)
+      return
     }
 
     // Clear chat context since location changed
@@ -387,6 +406,9 @@ export default function ChatPage() {
           )}
           {switchingLocation && (
             <span className="text-[11px] text-[#6EE05A]">Switching...</span>
+          )}
+          {switchError && !switchingLocation && (
+            <span role="alert" className="text-[11px] text-[#f87171] max-w-[260px]">{switchError}</span>
           )}
         </div>
 
