@@ -5,6 +5,7 @@
  * returns a `session_token` cookie value the caller should store.
  */
 
+import { safeEqual } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { randomBytes, createHash } from 'node:crypto'
@@ -23,7 +24,7 @@ function hashCookie(v: string): string {
 
 export async function POST(req: NextRequest) {
   const wh = req.headers.get('x-hipaa-webhook-secret') || ''
-  if (!WEBHOOK_SECRET || wh !== WEBHOOK_SECRET) {
+  if (!WEBHOOK_SECRET || !safeEqual(wh, WEBHOOK_SECRET)) {
     return NextResponse.json({ error: 'unauthorised' }, { status: 401 })
   }
   const body = await req.json().catch(() => ({}))
@@ -55,7 +56,7 @@ export async function POST(req: NextRequest) {
 /** Helper: GET /api/hipaa/magic/verify?cookie=XYZ verifies a session and returns email */
 export async function GET(req: NextRequest) {
   const wh = req.headers.get('x-hipaa-webhook-secret') || ''
-  if (!WEBHOOK_SECRET || wh !== WEBHOOK_SECRET) {
+  if (!WEBHOOK_SECRET || !safeEqual(wh, WEBHOOK_SECRET)) {
     return NextResponse.json({ error: 'unauthorised' }, { status: 401 })
   }
   const url = new URL(req.url)

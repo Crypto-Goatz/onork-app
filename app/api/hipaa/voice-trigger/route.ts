@@ -5,6 +5,7 @@
  * PRIVATE: webhook secret required
  */
 
+import { safeEqual } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { crmPost, crmGet } from '@/lib/crm'
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest) {
     const authHeader = req.headers.get('authorization') || ''
     let authenticated = false
 
-    if (webhookKey && webhookKey === WEBHOOK_SECRET) {
+    if (webhookKey && safeEqual(webhookKey, WEBHOOK_SECRET)) {
       authenticated = true
     } else if (authHeader.startsWith('Bearer ')) {
       const token = authHeader.replace('Bearer ', '')

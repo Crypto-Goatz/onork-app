@@ -1,0 +1,2330 @@
+{
+ "_about": "Every API route and who may call it. Checked by scripts/check-route-auth.mjs on every deploy. access: user | admin | signed-webhook | cron-secret | service-token | public (a|b = either).",
+ "markers": {
+  "user": [
+   "auth\\.getSession\\(",
+   "auth\\.getUser\\(",
+   "getClaims\\(",
+   "requireUser",
+   "requireAuth",
+   "getAuthedUser",
+   "getCurrentUser",
+   "withAuth",
+   "authenticate",
+   "verifyBearerToken",
+   "verifySkillToken",
+   "resolveUser",
+   "getUserFrom",
+   "sessionUser",
+   "requireSession",
+   "verifyAppJwt\\(",
+   "requestUser\\(",
+   "resolveAgencyViewer\\(",
+   "resolveClient\\(",
+   "sessionUserId\\(",
+   "validateToken\\(",
+   "resolveToken\\(",
+   "validateProfileToken\\(",
+   "requireSiteOwner\\(",
+   "requireCro9\\(",
+   "resolveUserLocation\\(",
+   "getSession\\(",
+   "getAuthContext\\(",
+   "getAuthForLocation\\(",
+   "authAndDecrypt\\(",
+   "authenticateChannel\\(",
+   "resolveAuth\\(",
+   "handleThink\\(",
+   "requireAddonAccess\\(",
+   "readMemberSession\\(",
+   "readMemberLink\\(",
+   "authorizeProvision\\(",
+   "resolveChannelSession\\("
+  ],
+  "admin": [
+   "requireAdmin",
+   "isAdmin",
+   "isOwnerOrAdmin",
+   "adminGate",
+   "admin-gate",
+   "ADMIN_EMAILS",
+   "requireOwner",
+   "is_admin",
+   "verifyAdmin\\(",
+   "isOwner\\(",
+   "isOwnerEmail\\(",
+   "isHouseAgencyAdmin\\(",
+   "isHouseAdmin\\(",
+   "role !== 'admin'"
+  ],
+  "signed-webhook": [
+   "verify[A-Za-z]*Signature",
+   "constructEvent",
+   "timingSafeEqual",
+   "createHmac",
+   "ed25519",
+   "Ed25519",
+   "crypto\\.subtle\\.verify",
+   "verifyWebhook",
+   "verifyCrmRequest\\(",
+   "verifySlack\\(",
+   "verifySlackRequest\\(",
+   "verifyTelegram\\(",
+   "verifyWhatsApp\\(",
+   "verifyDiscord\\(",
+   "verifyLinkedIn\\(",
+   "verifyHMAC\\(",
+   "verifyMarketplaceHmac\\(",
+   "decryptSsoPayload\\(",
+   "runSlashCommand\\("
+  ],
+  "cron-secret": [
+   "CRON_SECRET",
+   "requireCron",
+   "verifyCron",
+   "isAuthorizedCron",
+   "isCronRequest\\("
+  ],
+  "service-token": [
+   "timingSafeEqual",
+   "INTERNAL_SECRET",
+   "SERVICE_TOKEN",
+   "x-0n3-internal",
+   "verifyServiceToken",
+   "requireServiceToken",
+   "API_KEY",
+   "apiKey",
+   "verifyApiKey",
+   "headerSecretMatches\\(",
+   "safeEqual\\(",
+   "INTERNAL_DISPATCH_SECRET",
+   "callbackSecretValid\\("
+  ]
+ },
+ "routes": {
+  "app/api/0nmcp/execute/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin (verified session + profiles.is_admin). ONMCP_URL unset in prod so it proxies to localhost and fails."
+  },
+  "app/api/0nmcp/health/route.ts": {
+   "access": "public",
+   "why": "No auth. Each hit makes live calls to Supabase, CRM (house PIT) and Groq; returns per-service booleans + version."
+  },
+  "app/api/0nmcp/mcp/route.ts": {
+   "access": "service-token",
+   "why": "Bearer 0n_ token (profiles token or access_tokens hash). initialize/tools/list for any token; tools/call gated by profiles.is_admin."
+  },
+  "app/api/0nmcp/workflows/route.ts": {
+   "access": "user",
+   "why": "GET any verified session (lists 0nMCP workflows); POST verifyAdmin."
+  },
+  "app/api/access-request/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: request-access form; per-IP cap; values escaped"
+  },
+  "app/api/account/me/route.ts": {
+   "access": "user",
+   "why": "App JWT or verified session; identity = email claim mapped via ensureOnAccount; PATCH allow-listed fields."
+  },
+  "app/api/actions/route.ts": {
+   "access": "user",
+   "why": "App JWT, scoped to claims.companyId; no role/user-type check (sub-account users get agency scope)."
+  },
+  "app/api/addons/[slug]/config/route.ts": {
+   "access": "user",
+   "why": "requireAddonAccess (verified session + per-location entitlement / owner email)."
+  },
+  "app/api/addons/[slug]/execute/route.ts": {
+   "access": "user",
+   "why": "requireAddonAccess; passes house CRM_PIT into add-on ctx for ctx.locationId."
+  },
+  "app/api/addons/catalog/route.ts": {
+   "access": "user",
+   "why": "Verified session; 'locations' list is every active crm_installations row site-wide (display only)."
+  },
+  "app/api/addons/checkout/route.ts": {
+   "access": "user",
+   "why": "Verified session; creates Stripe checkout for caller."
+  },
+  "app/api/addons/route.ts": {
+   "access": "user",
+   "why": "Verified session; POST only auto-activates free add-ons."
+  },
+  "app/api/admin/connections/route.ts": {
+   "access": "admin",
+   "why": "Verified session + is_admin or owner email literal."
+  },
+  "app/api/admin/create-demo/route.ts": {
+   "access": "user",
+   "why": "404 unless ALLOW_DEMO_ACCOUNTS (unset in prod); owner email literal. | 2026-12-13: relabelled admin -> user to match the check the file makes"
+  },
+  "app/api/admin/crm-apps/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin; returns masked PIT/client-id previews (first 8 / last 4) to admins."
+  },
+  "app/api/admin/crm/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin; CRM proxy via getAdminPit."
+  },
+  "app/api/admin/demo-accounts/list/route.ts": {
+   "access": "admin",
+   "why": "Verified session + owner email literal."
+  },
+  "app/api/admin/deprecation-check/route.ts": {
+   "access": "user",
+   "why": "Any app JWT (named admin but no admin check). Returns all agencies' location_connections (locationId, name, companyId) and dormant location ids."
+  },
+  "app/api/admin/env-audit/route.ts": {
+   "access": "user",
+   "why": "Any app JWT (named admin but no admin check). Returns every CRM_/STRIPE_/SUPABASE_/GROQ_ env name with length, 4-char prefix, verdict and fingerprint findings."
+  },
+  "app/api/admin/jaxx/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin; Groq."
+  },
+  "app/api/admin/linkedin-queue/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin; forwards x-internal-secret INTERNAL_DISPATCH_SECRET||'' to /api/linkedin-bot."
+  },
+  "app/api/admin/mcp-registry-cache/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin."
+  },
+  "app/api/admin/mcp-registry/connect/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin; server-side fetch of admin-supplied URL (admin-only SSRF)."
+  },
+  "app/api/admin/mcp-registry/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin."
+  },
+  "app/api/admin/reset-onboarding/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: admin only (cron secret path removed)"
+  },
+  "app/api/admin/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin; table_data reads any table with service role (admin only)."
+  },
+  "app/api/admin/snapshot-sync/route.ts": {
+   "access": "admin",
+   "why": "verifyIdentity + isAdmin."
+  },
+  "app/api/admin/stripe-status/route.ts": {
+   "access": "admin",
+   "why": "verifyIdentity + isAdmin; POST sets any user's plan."
+  },
+  "app/api/admin/truth/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin."
+  },
+  "app/api/admin/workflows/route.ts": {
+   "access": "admin",
+   "why": "Local verifyAdmin; training_batch calls ${origin}/api/training with no auth header (implies /api/training is public; outside chunk)."
+  },
+  "app/api/ads/route.ts": {
+   "access": "user",
+   "why": "Bearer Supabase JWT checked via getUser; uses house CRM PIT against caller's crm_location_id."
+  },
+  "app/api/affiliates/stats/route.ts": {
+   "access": "user",
+   "why": "Verified session, own rows."
+  },
+  "app/api/agency/billing-overview/route.ts": {
+   "access": "user",
+   "why": "Any app JWT for the company; returns Stripe billing-portal URL, card last4, invoices. No role check."
+  },
+  "app/api/agency/billing-status/route.ts": {
+   "access": "user",
+   "why": "App JWT, company-scoped."
+  },
+  "app/api/agency/locations/route.ts": {
+   "access": "admin",
+   "why": "Bearer Supabase JWT + profiles.role==='admin' (role not user-writable); house agency PIT."
+  },
+  "app/api/agency/route.ts": {
+   "access": "admin",
+   "why": "Verified session + is_admin (RLS read). Error path returns PIT prefixes/env flags to admin."
+  },
+  "app/api/agency/subscribe/route.ts": {
+   "access": "user",
+   "why": "App JWT; creates Stripe checkout for the company. No role check."
+  },
+  "app/api/agency/wallet/route.ts": {
+   "access": "user",
+   "why": "resolveAgencyViewer (app JWT or session + agency_connections). POST credits the company wallet for any allowed denomination without charging a card."
+  },
+  "app/api/agent-bridge/route.ts": {
+   "access": "service-token",
+   "why": "2026-12-13: CRM_WEBHOOK_SECRET compared in constant time; fails closed"
+  },
+  "app/api/agent/run/route.ts": {
+   "access": "user",
+   "why": "App JWT; PRIME_AGENT_ENDPOINT unset so it calls /api/burst/plan and /run with same JWT."
+  },
+  "app/api/agent/session/route.ts": {
+   "access": "user",
+   "why": "App JWT; 503 (no daemon). Session id not bound to caller (latent)."
+  },
+  "app/api/agents/connection/route.ts": {
+   "access": "user",
+   "why": "App JWT; POST rotates the agency MCP key (inserts full-scope access_tokens row + upserts agency_mcp_keys). Any company user, no role check."
+  },
+  "app/api/agents/fleet/route.ts": {
+   "access": "user",
+   "why": "App JWT; lists every sub-account's agents via listAgencyLocations(companyId). No role/user-type check."
+  },
+  "app/api/agents/policy/route.ts": {
+   "access": "user",
+   "why": "App JWT; any company user can set write tools to 'auto'."
+  },
+  "app/api/agents/run/route.ts": {
+   "access": "user",
+   "why": "App JWT; location checked against agency's locations but not against the caller's own location."
+  },
+  "app/api/ai/agent/[locationId]/route.ts": {
+   "access": "user",
+   "why": "Any verified session, ANY locationId, no ownership check (IDOR). ai_agents table absent in pwu so it 500s today."
+  },
+  "app/api/ai/assistant/route.ts": {
+   "access": "user",
+   "why": "Verified session; template responses only."
+  },
+  "app/api/ai/chat/route.ts": {
+   "access": "user",
+   "why": "Any verified session; any locationId/conversationId, spends Groq. ai_* tables absent so it fails today."
+  },
+  "app/api/ai/packs/[locationId]/activate/route.ts": {
+   "access": "user",
+   "why": "Any verified session, any locationId (IDOR; table absent)."
+  },
+  "app/api/ai/packs/[locationId]/route.ts": {
+   "access": "user",
+   "why": "Any verified session, any locationId, GET/DELETE (IDOR; table absent)."
+  },
+  "app/api/ai/query/route.ts": {
+   "access": "user",
+   "why": "App JWT; cross-sub-account contact/workflow counts + Groq. No role check."
+  },
+  "app/api/apps/run/route.ts": {
+   "access": "public",
+   "why": "No auth; forwards {prompt} to /api/*/think routes without cookies, which 401 (dead relay)."
+  },
+  "app/api/auth/check-provision/route.ts": {
+   "access": "user",
+   "why": "getAuthContext, own user only."
+  },
+  "app/api/auth/connect/[provider]/callback/route.ts": {
+   "access": "public",
+   "why": "OAuth callback. State = base64url(json).HMAC(APP_JWT_SECRET), 10-min freshness, connect mode requires verified session user == state userId; Slack login mode signs in by Slack-verified email via magic link; next path same-origin only."
+  },
+  "app/api/auth/connect/[provider]/route.ts": {
+   "access": "user",
+   "why": "GET verified session (Slack allowed anonymously for login); state HMAC-signed, PKCE verifier in httpOnly cookie. DELETE own row via RLS client."
+  },
+  "app/api/auth/connections/route.ts": {
+   "access": "user",
+   "why": "Verified session, RLS client."
+  },
+  "app/api/auth/debug/route.ts": {
+   "access": "admin",
+   "why": "Verified session + is_admin or owner email literal."
+  },
+  "app/api/auth/demo/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: 404 unless ALLOW_DEMO_ACCOUNTS and DEMO_ACCOUNT_PASSWORD are set"
+  },
+  "app/api/auth/device/exchange/route.ts": {
+   "access": "user",
+   "why": "Bearer device token (api_tokens, channel 'extension'); companyId resolved server-side from agency_connections; bound location re-checked with canUseLocation. | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/auth/device/route.ts": {
+   "access": "user",
+   "why": "Verified session; POST mints extension token scoped to agency free location; DELETE revokeToken checks owner."
+  },
+  "app/api/auth/extension-login/route.ts": {
+   "access": "public",
+   "why": "Credential exchange: 0n_ token (validateToken or profiles.access_token) or email+password (Supabase, captcha enforced). Accepts any api_tokens channel incl. handoff codes."
+  },
+  "app/api/auth/generate-token/route.ts": {
+   "access": "user",
+   "why": "Self-rotation with verified session; other users only via verifyAdmin."
+  },
+  "app/api/auth/handoff/redeem/route.ts": {
+   "access": "public",
+   "why": "Server-to-server; handoff code (channel 'handoff') burned atomically before identity returned; location re-checked."
+  },
+  "app/api/auth/handoff/route.ts": {
+   "access": "user",
+   "why": "Verified session; product allow-list; 60s single-use read-scope code."
+  },
+  "app/api/auth/signout/route.ts": {
+   "access": "public",
+   "why": "Signs out current session (GET; CSRF logout only)."
+  },
+  "app/api/auth/signup/route.ts": {
+   "access": "public",
+   "why": "Throttle + hCaptcha (fails open if hCaptcha unreachable/invalid secret; E2E_CAPTCHA_BYPASS present in prod env) then createUser unconfirmed."
+  },
+  "app/api/auth/standalone-token/route.ts": {
+   "access": "user",
+   "why": "Verified session; companyId from crm_installations by user_id; issues app JWT."
+  },
+  "app/api/auth/token/route.ts": {
+   "access": "user",
+   "why": "Verified session; returns/rotates own 0n_ token."
+  },
+  "app/api/auth/validate-token/route.ts": {
+   "access": "public",
+   "why": "Token-in, profile-out for holder of a valid 0n_ token (access_token redacted). GET form reads token from header/query."
+  },
+  "app/api/auth/verify-token/route.ts": {
+   "access": "public",
+   "why": "Token-in, profile-out (profiles.access_token match)."
+  },
+  "app/api/auth/whoami/route.ts": {
+   "access": "user",
+   "why": "Verified session or 0n_ profile token."
+  },
+  "app/api/automations/[id]/runs/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: own automation; own flow slug only; step headers stripped"
+  },
+  "app/api/automations/[id]/toggle/route.ts": {
+   "access": "user",
+   "why": "ownership + canUseLocation re-check at use"
+  },
+  "app/api/automations/activate/route.ts": {
+   "access": "user",
+   "why": "session; builds 0nFlow steps that embed FLOW_CALLBACK_SECRET||INTERNAL_DISPATCH_SECRET as x-flow-callback-secret in step params (readable back via [id]/runs); uses profile crm_location_id without house check and the house CRM_PIT for hook register/delete"
+  },
+  "app/api/automations/chat/route.ts": {
+   "access": "user",
+   "why": "session; house Groq, no per-route rate limit"
+  },
+  "app/api/automations/execute/route.ts": {
+   "access": "user|service-token",
+   "why": "2026-12-13: verified session or internal secret; location from the shared resolver"
+  },
+  "app/api/automations/from-mermaid/route.ts": {
+   "access": "user",
+   "why": "session; house Groq"
+  },
+  "app/api/automations/generate/route.ts": {
+   "access": "user",
+   "why": "session; house Groq"
+  },
+  "app/api/automations/import-dot-on/route.ts": {
+   "access": "user",
+   "why": "session; resolveUserLocation; registerTrigger uses house agency PIT for the user's own location"
+  },
+  "app/api/automations/list/route.ts": {
+   "access": "user",
+   "why": "session, scoped by user_id; DELETE uses house CRM_PIT to delete the row's hook id"
+  },
+  "app/api/automations/recent/route.ts": {
+   "access": "public",
+   "why": "no auth, service role; returns active workflows across ALL users (name, trigger, runs, successRate); limit uncapped. Probed 200 with no cookie."
+  },
+  "app/api/automations/runs/route.ts": {
+   "access": "user",
+   "why": "session, scoped by user_id"
+  },
+  "app/api/automations/suggest/route.ts": {
+   "access": "user",
+   "why": "session; house Groq"
+  },
+  "app/api/billing/checkout/route.ts": {
+   "access": "user",
+   "why": "session; VIP from non-user-writable profile columns; run_balances upsert via user client denied by RLS (bug, not vuln)"
+  },
+  "app/api/billing/portal/route.ts": {
+   "access": "user",
+   "why": "session; stripe_customer_id from profile/run_balances, neither user-writable"
+  },
+  "app/api/billing/saas-start/route.ts": {
+   "access": "user",
+   "why": "session; redirect to fixed SALE_LINKS url"
+  },
+  "app/api/billing/saas-sync/route.ts": {
+   "access": "user",
+   "why": "session; plan read from 0n3 by session email (no email_confirmed_at check; 0 unconfirmed signed-in users measured)"
+  },
+  "app/api/billing/subscribe/route.ts": {
+   "access": "user",
+   "why": "session; creates Stripe customer + checkout session on a GET (CSRF-able, harmless); tier allow-listed; redirect to Stripe url only"
+  },
+  "app/api/booking/create/route.ts": {
+   "access": "public",
+   "why": "no auth, CORS *. Creates a CRM contact + appointment on ANY caller-supplied locationId the agency can reach via getAuthForLocation (stored PIT, install token, or a minted token)"
+  },
+  "app/api/booking/slots/route.ts": {
+   "access": "public",
+   "why": "no auth, CORS *. Lists calendars of ANY locationId (probed: house location 200 / 1 calendar, client location 200 / 2 calendars); calendarId interpolated unencoded into CRM path"
+  },
+  "app/api/bootstrap/route.ts": {
+   "access": "user",
+   "why": "app JWT; companyId from token | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/bot/approve/route.ts": {
+   "access": "user",
+   "why": "session, scoped by user_id"
+  },
+  "app/api/bot/config/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: own row only"
+  },
+  "app/api/bot/generate-post/route.ts": {
+   "access": "user",
+   "why": "session; up to 4 Groq calls per request"
+  },
+  "app/api/bot/status/route.ts": {
+   "access": "user",
+   "why": "session, own rows"
+  },
+  "app/api/brand/extract/route.ts": {
+   "access": "user",
+   "why": "session; Groq"
+  },
+  "app/api/brand/route.ts": {
+   "access": "user",
+   "why": "session + user client; DB policy brand_profiles_all (authenticated, qual true) lets any signed-in user read/write all brand_profiles via PostgREST"
+  },
+  "app/api/brand/think/route.ts": {
+   "access": "user",
+   "why": "handleThink requires session"
+  },
+  "app/api/bridge/auth/route.ts": {
+   "access": "user",
+   "why": "0n_ token; upserts channel_sessions with a caller-asserted channel identity | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/bridge/claude/route.ts": {
+   "access": "user",
+   "why": "0n_ token; uses profile crm_location_id with no house check | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/bridge/connections/route.ts": {
+   "access": "user",
+   "why": "0n_ token or session, own rows | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/bridge/crm-location/route.ts": {
+   "access": "service-token",
+   "why": "x-bridge-secret === INTERNAL_DISPATCH_SECRET (!== compare); mints location tokens for any non-house location; owner exception keyed on caller-supplied email"
+  },
+  "app/api/bridge/feedback/route.ts": {
+   "access": "service-token",
+   "why": "x-bridge-secret === INTERNAL_DISPATCH_SECRET"
+  },
+  "app/api/bridge/firebase/route.ts": {
+   "access": "service-token",
+   "why": "x-bridge-secret timingSafeEqual INTERNAL_DISPATCH_SECRET; returns any email's 0n_ master token (creates user if needed) - blast radius of that one secret"
+  },
+  "app/api/bridge/grant/route.ts": {
+   "access": "service-token",
+   "why": "x-bridge-secret === INTERNAL_DISPATCH_SECRET; grants lifetime Command tier"
+  },
+  "app/api/bridge/health/route.ts": {
+   "access": "user",
+   "why": "0n_ token or session | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/bridge/message/route.ts": {
+   "access": "public",
+   "why": "auth = resolveChannelSession(channel, channelIdentity) taken from the BODY with no token; currently dead only because channel_sessions table does not exist in pwu, then falls back to 0n_ token"
+  },
+  "app/api/bridge/room/route.ts": {
+   "access": "user",
+   "why": "0n_ token; room via crm_installations.company_id; GET .or() filter built from self-chosen peer name (within-room injection) | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/bridge/token/route.ts": {
+   "access": "user",
+   "why": "session or 0n_ token; location via canUseLocation"
+  },
+  "app/api/bundle/import/route.ts": {
+   "access": "user",
+   "why": "app JWT + agencyCanUseLocation | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/burst/acceptance/route.ts": {
+   "access": "cron-secret",
+   "why": "CRON_SECRET bearer, fails closed"
+  },
+  "app/api/burst/plan/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: plans without a session are previews (cannot run); capped per IP, or per agency with an app JWT"
+  },
+  "app/api/burst/receipts/route.ts": {
+   "access": "user",
+   "why": "app JWT, companyId scoped | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/burst/run/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: app JWT + signed plan; every leg location checked"
+  },
+  "app/api/business-profile/route.ts": {
+   "access": "user",
+   "why": "session + user client + field allowlist; business_people RLS own"
+  },
+  "app/api/business-profile/think/route.ts": {
+   "access": "user",
+   "why": "handleThink requires session"
+  },
+  "app/api/canvas/ai-build/route.ts": {
+   "access": "user",
+   "why": "session; Groq (maxTokens 800)"
+  },
+  "app/api/canvas/flows/route.ts": {
+   "access": "user",
+   "why": "session + RLS canvas_flows_owner_all"
+  },
+  "app/api/capabilities/route.ts": {
+   "access": "public",
+   "why": "public catalog; user-specific parts only with session"
+  },
+  "app/api/changelog/route.ts": {
+   "access": "service-token|admin",
+   "why": "2026-12-13: internal tooling or admin; RAW sheet writes"
+  },
+  "app/api/chat/public/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: site chat; per-IP and daily caps; visitor history limited to user/assistant turns"
+  },
+  "app/api/chat/route.ts": {
+   "access": "user",
+   "why": "session -> 0nMCP execute"
+  },
+  "app/api/clients/[locationId]/route.ts": {
+   "access": "user",
+   "why": "app JWT + agency location list | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/clients/[locationId]/upgrade/route.ts": {
+   "access": "user",
+   "why": "app JWT or agency session; debits scoped wallet and writes an active addon_entitlements row (content-engine) | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/clients/[locationId]/wallet/route.ts": {
+   "access": "user",
+   "why": "app JWT or agency session; POST credits the wallet ('topup') with no payment (ledger mode test) | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/clients/route.ts": {
+   "access": "user",
+   "why": "app JWT + agency location list | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/commerce/checkout/route.ts": {
+   "access": "user",
+   "why": "session; Stripe checkout"
+  },
+  "app/api/commerce/download/route.ts": {
+   "access": "user",
+   "why": "session; paid products gated on store_purchases status=completed, a table any anon/authenticated caller can INSERT/UPDATE via PostgREST (policy for role public, qual true). Does not check product status."
+  },
+  "app/api/commerce/offers/route.ts": {
+   "access": "public",
+   "why": "public catalog, PUBLIC_FIELDS only"
+  },
+  "app/api/connect/accounts/route.ts": {
+   "access": "user",
+   "why": "session + agency_connections ownership"
+  },
+  "app/api/connect/agency/route.ts": {
+   "access": "user",
+   "why": "session; agency PIT verified; upsert onConflict company_id"
+  },
+  "app/api/connect/free-account/route.ts": {
+   "access": "user",
+   "why": "session"
+  },
+  "app/api/connect/health/route.ts": {
+   "access": "user",
+   "why": "app JWT | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/connect/location/pit/route.ts": {
+   "access": "user",
+   "why": "session; returns stored PIT only for a location under the caller's own agency company"
+  },
+  "app/api/connect/location/route.ts": {
+   "access": "user",
+   "why": "session; PIT verified per location; pending path needs a listed location"
+  },
+  "app/api/connect/status/route.ts": {
+   "access": "user",
+   "why": "session"
+  },
+  "app/api/connections/groq/route.ts": {
+   "access": "user",
+   "why": "session, but the vault tenant is agencyForUser(), which falls back to the shared house tenant '0ncore' for every profile with no crm_agency_id (171 of 184). One user's key is served to all of them; any of them can DELETE it."
+  },
+  "app/api/connections/groq/status/route.ts": {
+   "access": "public",
+   "why": "returns {authenticated:false, source:'platform'} without a session; status only"
+  },
+  "app/api/connections/list/route.ts": {
+   "access": "user",
+   "why": "session, own rows"
+  },
+  "app/api/console/ai/chat/route.ts": {
+   "access": "user",
+   "why": "session; crew/K-layers scoped by user_id; house ANTHROPIC_API_KEY (claude-sonnet) whenever the user has any K-layer row (user-insertable via RLS) else house Groq; 20-message history of unbounded size, caller-chosen roles; metered but never limited"
+  },
+  "app/api/console/contacts/[id]/tags/route.ts": {
+   "access": "user",
+   "why": "session; location from resolveUserLocation; contact id encoded"
+  },
+  "app/api/console/contacts/route.ts": {
+   "access": "user",
+   "why": "session; resolveUserLocation"
+  },
+  "app/api/console/locations/route.ts": {
+   "access": "user",
+   "why": "session; POST only to a location in ownedLocations (admins: ADMIN_LOCATIONS)"
+  },
+  "app/api/contact/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: contact form; per-IP cap"
+  },
+  "app/api/conversation-ai/config/route.ts": {
+   "access": "user",
+   "why": "session; named location must pass canUseLocation (fixed 2026-12-12). DB: owners_update_own_config UPDATE has no with_check and authenticated holds UPDATE(location_id), so an owner can repoint their row to another location via PostgREST"
+  },
+  "app/api/conversation-ai/logs/route.ts": {
+   "access": "user",
+   "why": "session; canUseLocation or own location; limit capped 200"
+  },
+  "app/api/conversation-ai/respond/route.ts": {
+   "access": "signed-webhook",
+   "why": "HMAC-SHA256 with CRM_MARKETPLACE_SHARED_SECRET, timingSafeEqual, fails closed. The CRM signs with Ed25519/RSA, not a shared secret, so it rejects real traffic (broken, not open)"
+  },
+  "app/api/council/route.ts": {
+   "access": "user",
+   "why": "app JWT; AI council (cost) bounded to signed-in app users | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/course-builder/chat/route.ts": {
+   "access": "signed-webhook",
+   "why": "verifyMarketplaceHmac with CRM_MARKETPLACE_SHARED_SECRET; invented scheme (CRM does not sign this way) so it refuses every genuine call; already on Mike's list"
+  },
+  "app/api/course-builder/courses/[id]/publish/route.ts": {
+   "access": "user",
+   "why": "requireAddonAccess (verified session) + row user_id match + canUseLocation re-check before minting"
+  },
+  "app/api/course-builder/courses/route.ts": {
+   "access": "user",
+   "why": "requireAddonAccess('ai-course-builder'); body locationId validated against resolveWorkspaces publishable set"
+  },
+  "app/api/course-builder/demo-outline/route.ts": {
+   "access": "public",
+   "why": "intentional public demo; per-instance in-memory 6/hr/IP limit only; spends Groq"
+  },
+  "app/api/course-builder/probe-publish/route.ts": {
+   "access": "cron-secret",
+   "why": "CRON_SECRET (bearer or ?secret= query); write mode allow-listed to 5 own locations; returns token preview 12+6 chars"
+  },
+  "app/api/course-builder/verify/route.ts": {
+   "access": "cron-secret",
+   "why": "CRON_SECRET (bearer or ?secret=); publishes a real course into an allow-listed location incl. a client (F76M...)"
+  },
+  "app/api/courses/generate/route.ts": {
+   "access": "user",
+   "why": "verified session only; no entitlement or rate limit; spends Groq"
+  },
+  "app/api/courses/import/route.ts": {
+   "access": "user",
+   "why": "verified session; explicit/metadata location must pass canUseLocation; else resolveUserLocation"
+  },
+  "app/api/courses/think/route.ts": {
+   "access": "user",
+   "why": "handleThink verified session; executor forwards x-internal-secret to LLM-chosen path /api/courses/${session_id}/publish"
+  },
+  "app/api/crews/route.ts": {
+   "access": "user",
+   "why": "session client with RLS; queries scoped user_id"
+  },
+  "app/api/crm/action/[actionKey]/route.ts": {
+   "access": "signed-webhook",
+   "why": "Ed25519 verifyCrmRequest over raw bytes + meta.key must equal path + company from crm_installations + per-company toggle"
+  },
+  "app/api/crm/actions/route.ts": {
+   "access": "public",
+   "why": "static capability catalogue, no tenant data"
+  },
+  "app/api/crm/agent/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation; queries with house/agency env PIT (CRM_PIT_RAW||CRM_AGENT_STUDIO_PIT||CRM_AGENCY_PIT)"
+  },
+  "app/api/crm/associations/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation (own location only)"
+  },
+  "app/api/crm/blog/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/brand-board/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation; GET also writes own profile.brand_board"
+  },
+  "app/api/crm/calendar/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/campaigns/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/connect/route.ts": {
+   "access": "user",
+   "why": "verified session; returns static install URL"
+  },
+  "app/api/crm/contacts/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/conversations/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation; POST sends messages in own location"
+  },
+  "app/api/crm/courses/route.ts": {
+   "access": "user",
+   "why": "app JWT (HS256 verified) or verified session; publish step checks agencyCanUseLocation/canUseLocation; outline/generate steps have no entitlement or rate limit (Groq spend)"
+  },
+  "app/api/crm/data/route.ts": {
+   "access": "user",
+   "why": "getAuthContext (verified session); x-location-id honoured only via canUseLocation"
+  },
+  "app/api/crm/documents/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/forms/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/funnels/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/history/route.ts": {
+   "access": "user",
+   "why": "verified session; receipts scoped to the user's own active agency company_id"
+  },
+  "app/api/crm/installation-status/route.ts": {
+   "access": "user",
+   "why": "verified session; ?locationId via canUseLocation; returns tokenPresent boolean only"
+  },
+  "app/api/crm/invoices/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/locations/route.ts": {
+   "access": "admin",
+   "why": "GET verifyAdmin (profiles.is_admin, service read); POST canUseLocation then writes own user_metadata"
+  },
+  "app/api/crm/my-locations/route.ts": {
+   "access": "user",
+   "why": "sessionUserId uses getUser (verified)"
+  },
+  "app/api/crm/objects/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/pages/route.ts": {
+   "access": "user",
+   "why": "app JWT (CRM SSO, HS256 verified); resolveLocation checks activeLocationId or agency location search | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/crm/phone/call/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/phone/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation; POST purchases a number in own location"
+  },
+  "app/api/crm/pipeline/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/products/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/proxy/route.ts": {
+   "access": "user",
+   "why": "verified session; body locationId via canUseLocation; path origin pinned to CRM API before credential sent"
+  },
+  "app/api/crm/reconsent/route.ts": {
+   "access": "user",
+   "why": "verified session; ?locationId honoured only for owner email"
+  },
+  "app/api/crm/recurring-tasks/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/redirects/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/scans/route.ts": {
+   "access": "user",
+   "why": "verified session; gated by MCP_ALLOWED_TOOLS; runs call0nMCP with NO user token, i.e. as the house ON3_TOKEN account; body locationId unchecked (only labels a receipt)"
+  },
+  "app/api/crm/scope-status/route.ts": {
+   "access": "user",
+   "why": "verified session; reads crm_installations through the session client (RLS, no policy) so returns nothing sensitive"
+  },
+  "app/api/crm/sdk/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: own location only; allow list of read methods; cross-site refused"
+  },
+  "app/api/crm/tools/mcp/route.ts": {
+   "access": "user",
+   "why": "verified session; lists tools with user's 0n token (generated if missing) or house ON3_TOKEN fallback"
+  },
+  "app/api/crm/tools/mcp/run/route.ts": {
+   "access": "user",
+   "why": "verified session + MCP_ALLOWED_TOOLS allowlist; falls back to house ON3_TOKEN if user token generation fails"
+  },
+  "app/api/crm/trigger/[triggerKey]/subscribe/route.ts": {
+   "access": "public",
+   "why": "NO auth: anyone upserts/deactivates trigger_subscriptions for any locationId with any target_url (measured 400 on body validation, not 401)"
+  },
+  "app/api/crm/users/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/voice-ai/route.ts": {
+   "access": "user",
+   "why": "verified session + resolveUserLocation"
+  },
+  "app/api/crm/webhook/heygen/route.ts": {
+   "access": "signed-webhook",
+   "why": "2026-12-13: HMAC with CRM_WEBHOOK_SECRET; fails closed"
+  },
+  "app/api/crm/workflows/route.ts": {
+   "access": "admin",
+   "why": "bearer verified with service auth.getUser(token) + profiles.is_admin; house PIT"
+  },
+  "app/api/cro/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: house Google/CRO credentials"
+  },
+  "app/api/cro9/events/route.ts": {
+   "access": "public",
+   "why": "analytics beacon by design; any site_slug; CORS *"
+  },
+  "app/api/cro9/script/[siteSlug]/route.ts": {
+   "access": "public",
+   "why": "public embed script by design; slug sanitised"
+  },
+  "app/api/cro9/sites/[id]/analyze/route.ts": {
+   "access": "user",
+   "why": "requireSiteOwner (bearer verified via getUser); runs GSC pull on caller-chosen gsc_property with HOUSE SA + house SERPAPI_KEY + Groq"
+  },
+  "app/api/cro9/sites/[id]/chart/route.ts": {
+   "access": "user",
+   "why": "requireSiteOwner; returns 28-day GSC clicks/impressions for caller-chosen gsc_property via HOUSE SA"
+  },
+  "app/api/cro9/sites/[id]/history/route.ts": {
+   "access": "user",
+   "why": "requireSiteOwner"
+  },
+  "app/api/cro9/sites/[id]/measure/route.ts": {
+   "access": "user",
+   "why": "requireSiteOwner; GSC via HOUSE SA on caller-chosen property"
+  },
+  "app/api/cro9/sites/[id]/route.ts": {
+   "access": "user",
+   "why": "requireSiteOwner; PATCH lets owner set gsc_property/ga4_property_id to anything"
+  },
+  "app/api/cro9/sites/[id]/tasks/[taskId]/apply/route.ts": {
+   "access": "user",
+   "why": "requireSiteOwner + task.site_id match"
+  },
+  "app/api/cro9/sites/[id]/tasks/route.ts": {
+   "access": "user",
+   "why": "requireSiteOwner; returns tasks derived from (possibly someone else's) GSC data"
+  },
+  "app/api/cro9/sites/route.ts": {
+   "access": "user",
+   "why": "requireCro9 = any verified user (auto 7-day trial, no site cap); POST takes gsc_property/ga4_property_id from body unverified and kicks runAnalysis"
+  },
+  "app/api/cro9/think/route.ts": {
+   "access": "user",
+   "why": "handleThink verified session; inserts cro9_keywords with LLM-chosen site_id unverified; forwards x-internal-secret to LLM-chosen path"
+  },
+  "app/api/cro9/variants/generate/route.ts": {
+   "access": "service-token",
+   "why": "x-internal-secret, fail-open if INTERNAL_DISPATCH_SECRET unset (prod measured 401, so set)"
+  },
+  "app/api/cro9/variants/route.ts": {
+   "access": "public",
+   "why": "public bandit read of marketing copy by design"
+  },
+  "app/api/cro9/variants/track/route.ts": {
+   "access": "public",
+   "why": "public beacon by design; anyone can bump any variant's counters"
+  },
+  "app/api/cron/addons/route.ts": {
+   "access": "cron-secret",
+   "why": "?secret= or x-cron-secret must equal CRON_SECRET (set in prod; null!==undefined fails closed). Vercel cron cannot call it (sends Authorization), not scheduled. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/blog-images/route.ts": {
+   "access": "cron-secret",
+   "why": "NO auth check at all. Anyone can make it generate up to 8 featured images per call (OpenAI if OPENAI_IMAGES=1, else Pollinations, 60s fn) and overwrite public blog_posts.image; 16 posts currently qualify. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/blog/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET, fails closed if unset. Probe: 401. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/course-stalled/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET OR user-agent containing 'vercel-cron' (client-controlled, spoofable). Fires CRM triggers once per stall. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/crm-changelog/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET; fails OPEN if CRON_SECRET unset (set in prod). Not scheduled. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/cro9/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET OR x-vercel-cron: 1 (client-settable header; Vercel does not document setting or stripping it). Runs Groq briefs + GSC for every active CRO9 site. Probe without header: 403. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/daily-post/route.ts": {
+   "access": "cron-secret",
+   "why": "x-cron-secret or ?secret= equals CRON_SECRET (fails closed). Scheduled in vercel.json but Vercel sends Authorization, so the scheduled run always 403s (functional bug). | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/drain-webhook-events/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET OR x-vercel-cron: 1 OR ANY url containing 'manual=1' -> anyone can run the drain (executes installed marketplace apps for queued CRM events). Probe without: 401. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/ideas/route.ts": {
+   "access": "cron-secret",
+   "why": "?secret=CRON_SECRET OR user-agent containing 'vercel-cron' (spoofable). Scrapes 83 boards, 240s budget, DB writes. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/indexnow-daily/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET OR x-vercel-cron: 1 (client-settable). Submits 10 sitemaps to IndexNow; low impact. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/learning-loop/route.ts": {
+   "access": "cron-secret",
+   "why": "x-cron-secret or ?secret= equals CRON_SECRET; not scheduled. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/linkedin-engagement/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET; fails OPEN if unset (set in prod). | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/linkedin/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET; fails OPEN if unset (set in prod). Calls /api/linkedin-bot with x-internal-secret. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/market-aggregate/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET OR x-vercel-cron: 1. ?analyze=1 forces a Groq analyzer run. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/market-collect/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET OR x-vercel-cron: 1. Scrapes Upwork/Reddit/HN for 300s. Probe without: 403. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/market-match/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET OR x-vercel-cron: 1. Regenerates matches for every user, deletes expired matches. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/mcp-registry-sync/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET; fails OPEN if unset (set in prod). | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/provision-repair/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer or ?secret= CRON_SECRET; fails open if unset (set). | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/refresh-tokens/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET in production. Probe: 401. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/run-marketplace-apps/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer CRON_SECRET OR x-vercel-cron OR any url containing '?manual=true' -> anyone runs every cron-matched installed app, as often as they like within the matching minute; response lists trigger ids/app slugs/errors. 1 live trigger (invoice-followup, 0 10 * * *, steps ai_execute/crm_action/email). | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/stack-scan-drain/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer or ?secret= CRON_SECRET; fails open if unset (set). | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/sync-contacts/route.ts": {
+   "access": "cron-secret",
+   "why": "Bearer or ?secret= CRON_SECRET; fails open if unset (set). Response carries profile ids + CRM contact ids. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/task-guardian/route.ts": {
+   "access": "cron-secret",
+   "why": "?secret= or x-cron-secret equals CRON_SECRET (fails closed). Not scheduled. | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/cron/use-cases/route.ts": {
+   "access": "cron-secret",
+   "why": "Auth block is an empty if (comment: 'Allow without auth'). Anyone triggers a Groq generation + public use_cases insert while unused topics remain (currently 20/20 used, so returns early). | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+  },
+  "app/api/dashboard/layout/route.ts": {
+   "access": "user",
+   "why": "App JWT (HS256, APP_JWT_SECRET, constant-time verify); rows scoped to claims.companyId + claims.sub. Probe: 401."
+  },
+  "app/api/dashboard/stats/route.ts": {
+   "access": "user",
+   "why": "getAuthContext (verified Supabase session); x-location-id checked by canUseLocation; house location stripped for non-admins. Probe: 401 no cookie / 401 forged."
+  },
+  "app/api/decisions/route.ts": {
+   "access": "public",
+   "why": "answers a decision round by its unguessable link token (decision_rounds.token); nothing without a valid token"
+  },
+  "app/api/diagnostics/route.ts": {
+   "access": "user",
+   "why": "App JWT; checks scoped to companyId (one global trigger_subscriptions count). Probe: 401."
+  },
+  "app/api/dispatch/.0n/[section]/route.ts": {
+   "access": "public",
+   "why": "No auth, CORS *. Serves internal .0n bundle (state/rules/ecosystem/products docs, 1113 lines, Vercel project ids, env var names, 3 email addresses). Probe bundle: 200, 56,793 bytes, no credential patterns."
+  },
+  "app/api/dispatch/.0n/import/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin (verified session + profiles.is_admin) then Ed25519 signature check."
+  },
+  "app/api/dispatch/credentials-index/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: internal inventory"
+  },
+  "app/api/dispatch/ecosystem/db/[ref]/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: internal inventory"
+  },
+  "app/api/dispatch/ecosystem/route.ts": {
+   "access": "public",
+   "why": "No auth; internal ecosystem map (repos, Vercel ids). Probe: 200."
+  },
+  "app/api/dispatch/products/[slug]/route.ts": {
+   "access": "public",
+   "why": "No auth; internal product status docs."
+  },
+  "app/api/dispatch/products/route.ts": {
+   "access": "public",
+   "why": "No auth; internal product list. Probe: 200."
+  },
+  "app/api/dispatch/rules/route.ts": {
+   "access": "public",
+   "why": "No auth; internal operating rules. Probe: 200."
+  },
+  "app/api/dispatch/state/[section]/route.ts": {
+   "access": "public",
+   "why": "No auth; internal state docs."
+  },
+  "app/api/dispatch/state/route.ts": {
+   "access": "public",
+   "why": "No auth; all internal state docs (19.6 KB, 2 email addresses, 3 Vercel ids). Probe: 200."
+  },
+  "app/api/dispatch/version/route.ts": {
+   "access": "public",
+   "why": "No auth; last dispatch commit (author github user, message). Probe: 200."
+  },
+  "app/api/domains/route.ts": {
+   "access": "user",
+   "why": "Verified session only. POST registers a real domain on the company name.com account for ANY signed-in user (no plan/payment/admin check). Latent: NAMECOM_USER/NAMECOM_TOKEN not set in prod, so it 500s. Probe GET: 401/401 forged."
+  },
+  "app/api/dr/domains/[id]/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin."
+  },
+  "app/api/dr/domains/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin. Probe: 401."
+  },
+  "app/api/dr/events/route.ts": {
+   "access": "public",
+   "why": "Public beacon by design; only checks site_id exists/active (script_key never checked) -> anyone can inject events/skew daily stats."
+  },
+  "app/api/dr/live/[siteId]/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: admin dashboard data"
+  },
+  "app/api/dr/script/[siteId]/route.ts": {
+   "access": "public",
+   "why": "Public tracking script by design; siteId regex-validated; endpoint host from x-forwarded-host (Vercel-set)."
+  },
+  "app/api/dr/stats/[siteId]/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: admin dashboard data"
+  },
+  "app/api/email/campaigns/route.ts": {
+   "access": "user",
+   "why": "supabase.auth.getUser(bearer) (verified). Uses house key CRM_PIT_RAW against profiles.crm_location_id with no house check -> the 2 non-admin profiles carrying the house id read house email campaigns+stats. Probe: 401."
+  },
+  "app/api/email/design/route.ts": {
+   "access": "public",
+   "why": "No auth; static string echo, no side effects."
+  },
+  "app/api/email/generate/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: verified caller; daily cap"
+  },
+  "app/api/email/templates/route.ts": {
+   "access": "user",
+   "why": "getUser(bearer). GET lists / POST creates email templates with house key CRM_PIT_RAW in profiles.crm_location_id, no house check (2 non-admin profiles carry the house id)."
+  },
+  "app/api/email/warmup/route.ts": {
+   "access": "public",
+   "why": "No auth; pure computation."
+  },
+  "app/api/engine/external/route.ts": {
+   "access": "user",
+   "why": "0n_ token (hash lookup). Location from profiles.crm_location_id with no house check -> buildEngineContext reads house CRM pipelines/social accounts for the 2 non-admin house profiles. Unmetered Groq 4096. | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/engine/route.ts": {
+   "access": "user",
+   "why": "0n_ token or verified session (ENGINE_WEBHOOK_SECRET branch unset in prod; if set it trusts body.userId/locationId). Same profile-location/no-house-check as engine/external. Unmetered Groq x2 per message. Probe: 401/401 forged."
+  },
+  "app/api/engine/settings/route.ts": {
+   "access": "user",
+   "why": "Verified session; own row; enum-validated. Probe: 401/401 forged."
+  },
+  "app/api/exec/contacts/route.ts": {
+   "access": "user",
+   "why": "Verified session; POST takes orbit_id without checking the orbit is the caller's."
+  },
+  "app/api/exec/formulas/route.ts": {
+   "access": "public",
+   "why": "GET public (template/published formulas, exposes ids + owner ids); POST verified session."
+  },
+  "app/api/exec/learn/route.ts": {
+   "access": "public",
+   "why": "No auth. Given any formulaId (public via GET /api/exec/formulas) + orbitId with >=10 outcomes it runs the AI learner, inserts patterns as the formula owner and overwrites formula stats. Probe {}: 400. exec_contacts currently 0 rows."
+  },
+  "app/api/exec/orbits/route.ts": {
+   "access": "user",
+   "why": "Verified session; POST formula_id not ownership-checked (GET then joins name/icon of that formula)."
+  },
+  "app/api/exec/patterns/route.ts": {
+   "access": "user",
+   "why": "Verified session; filtered by onmcp_user_id."
+  },
+  "app/api/exec/score/batch/route.ts": {
+   "access": "public",
+   "why": "No auth; rescoring by orbitId (UUID). Probe {}: 400."
+  },
+  "app/api/exec/score/route.ts": {
+   "access": "public",
+   "why": "No auth; rescoring by contactId (UUID). Probe {}: 400."
+  },
+  "app/api/exec/think/route.ts": {
+   "access": "user",
+   "why": "handleThink: verified session before AI. Probe: 401/401 forged."
+  },
+  "app/api/exec/variables/route.ts": {
+   "access": "public",
+   "why": "System variables only; public catalogue."
+  },
+  "app/api/export/route.ts": {
+   "access": "user",
+   "why": "Verified session OR any 0n_ token regardless of channel/scopes (incl. 'api' token with empty scopes, extension and crm-channel tokens). Returns every vault credential in plaintext + CRM OAuth access/refresh tokens. Probe: 401/401 forged."
+  },
+  "app/api/extension/auth/verify/route.ts": {
+   "access": "user",
+   "why": "Token in body (hash lookup), returns own profile snapshot. CORS *. | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/extension/contact/route.ts": {
+   "access": "user",
+   "why": "App JWT; locations limited to company's verified location_connections. Probe: 401."
+  },
+  "app/api/extension/generate/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: verified session / 0n token / 0n3 token / app JWT; daily cap"
+  },
+  "app/api/extension/linkedin/reply/route.ts": {
+   "access": "user",
+   "why": "App JWT; Groq 260 tokens."
+  },
+  "app/api/extension/linkedin/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: verified caller; daily cap"
+  },
+  "app/api/extension/token/route.ts": {
+   "access": "user",
+   "why": "Verified session; location must be owned (canUseLocation); revoke scoped to user_id. Probe: 401/401 forged."
+  },
+  "app/api/feed/route.ts": {
+   "access": "public",
+   "why": "Public RSS of changelog + static items."
+  },
+  "app/api/fiverr/generate/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: extension Fiverr helper, no sign-in; capped per IP and per day in total"
+  },
+  "app/api/fiverr/section-regenerate/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: extension Fiverr helper, no sign-in; capped per IP and per day in total"
+  },
+  "app/api/fiverr/templates/route.ts": {
+   "access": "user",
+   "why": "0n_ token or verified session; own rows. Probe: 401/401 forged."
+  },
+  "app/api/flows/callback/run-capability/route.ts": {
+   "access": "service-token",
+   "why": "2026-12-13: per-automation callback secret"
+  },
+  "app/api/forms/[id]/embed/route.ts": {
+   "access": "public",
+   "why": "Public form config by id (forms table does not exist in prod -> 404)."
+  },
+  "app/api/forms/create/route.ts": {
+   "access": "user",
+   "why": "Verified session; location from profile with no house check (latent: forms table missing). Probe: 401/401 forged."
+  },
+  "app/api/forms/submit/route.ts": {
+   "access": "public",
+   "why": "Public by design; falls back to house/agency PIT for any form location (latent: forms table missing). Probe {}: 400."
+  },
+  "app/api/freelancer/gigs/route.ts": {
+   "access": "public",
+   "why": "Lists active freelancer_gigs catalog (service role, is_active only). Public catalog data."
+  },
+  "app/api/freelancer/ingest/route.ts": {
+   "access": "user",
+   "why": "sessionUserId() (server getUser). Body user_id ignored. Any signed-in account triggers a Groq parse per order; house CRM push + buyer email only for is_admin owners (resolveUserLocation)."
+  },
+  "app/api/freelancer/orders/[id]/route.ts": {
+   "access": "user",
+   "why": "sessionUserId(); order filtered by id AND user_id."
+  },
+  "app/api/freelancer/orders/route.ts": {
+   "access": "user",
+   "why": "sessionUserId(); filtered to own user_id."
+  },
+  "app/api/google/analytics/route.ts": {
+   "access": "user",
+   "why": "Verified session (verify-session getSession->getUser). Uses the caller's OWN Google OAuth tokens; property param only reaches properties Google lets that user read."
+  },
+  "app/api/google/properties/route.ts": {
+   "access": "user",
+   "why": "Verified session; own user_connections row only."
+  },
+  "app/api/google/search-console/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: house Search Console property"
+  },
+  "app/api/health/crm/route.ts": {
+   "access": "public",
+   "why": "Calls house CRM contacts?limit=1 with house PIT on every hit; returns only ok/count/latency. Probe: 200 {ok:true,contacts:1}."
+  },
+  "app/api/health/groq/route.ts": {
+   "access": "public",
+   "why": "Lists Groq models with house key; returns count only (free endpoint)."
+  },
+  "app/api/health/route.ts": {
+   "access": "public",
+   "why": "DB ping + latest migration filename/count. Minor internal info."
+  },
+  "app/api/health/supabase/route.ts": {
+   "access": "public",
+   "why": "profiles select id limit 1 -> returns row count only."
+  },
+  "app/api/heygen/avatars/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: owner only"
+  },
+  "app/api/heygen/generate/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: owner only (spends HeyGen credits)"
+  },
+  "app/api/heygen/status/[videoId]/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: owner only"
+  },
+  "app/api/heygen/voices/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: owner only"
+  },
+  "app/api/hipaa/generate/route.ts": {
+   "access": "service-token",
+   "why": "x-hipaa-webhook-secret must equal HIPAA_WEBHOOK_SECRET (empty secret refused). Non-constant-time compare."
+  },
+  "app/api/hipaa/magic/send/route.ts": {
+   "access": "service-token",
+   "why": "HIPAA webhook secret. Sends a magic link email via RocketOpp CRM; returnTo is taken from the body unchecked (trusts the secret holder, rocketopp.com)."
+  },
+  "app/api/hipaa/magic/verify/route.ts": {
+   "access": "service-token",
+   "why": "HIPAA webhook secret on both methods."
+  },
+  "app/api/hipaa/order/route.ts": {
+   "access": "service-token",
+   "why": "HIPAA webhook secret. priceCents/freeTest/tier come from the body (trusts secret holder)."
+  },
+  "app/api/hipaa/report/route.ts": {
+   "access": "admin",
+   "why": "Bearer Supabase access token verified with auth.getUser(token) + profiles.is_admin."
+  },
+  "app/api/hipaa/reports/[id]/route.ts": {
+   "access": "service-token",
+   "why": "?t=report_view_token (24 random bytes, per order) or webhook secret. Non-constant-time compare."
+  },
+  "app/api/hipaa/scan/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: public lead-magnet scan with per-IP cap and public-URL check; full results need admin or the webhook secret"
+  },
+  "app/api/hipaa/think/route.ts": {
+   "access": "user",
+   "why": "handleThink: verified session; spends a brain think() per call; its execute() calls /api/hipaa/scan without the webhook secret so it 401s (no escalation)."
+  },
+  "app/api/hipaa/voice-trigger/route.ts": {
+   "access": "service-token",
+   "why": "Webhook secret or admin bearer (getUser(token) + is_admin)."
+  },
+  "app/api/hub/admin/route.ts": {
+   "access": "admin",
+   "why": "isOwner() (verified session email in OWNER_EMAIL). 404 to others. Probe with forged cookie: 404."
+  },
+  "app/api/hub/ecosystem/route.ts": {
+   "access": "admin",
+   "why": "isOwner(); 404 otherwise."
+  },
+  "app/api/hub/ecosystem/stamp/route.ts": {
+   "access": "public",
+   "why": "Deliberately public: one date derived from lib/ecosystem/graph.ts."
+  },
+  "app/api/hub/home/route.ts": {
+   "access": "user",
+   "why": "Verified session; own profile only. Forged cookie -> {authed:false}."
+  },
+  "app/api/hub/inside/route.ts": {
+   "access": "user",
+   "why": "Verified session + 0n_trusted cookie (sha256(userId::HUB_TRUST_SECRET||SERVICE_ROLE_KEY||\"onvault-dev\")) or is_vip/is_admin. Returns the caller's own 0n token. Trust cookie is issued by /api/hub/verify (AI judge, prompt-injectable)."
+  },
+  "app/api/hub/room/route.ts": {
+   "access": "admin",
+   "why": "isOwner(); 404 otherwise."
+  },
+  "app/api/hub/room/say/route.ts": {
+   "access": "admin",
+   "why": "isOwner(); room checked against bridge_rooms."
+  },
+  "app/api/hub/session/route.ts": {
+   "access": "user",
+   "why": "Verified session; own profile; returns challenge question only."
+  },
+  "app/api/hub/usage/route.ts": {
+   "access": "admin",
+   "why": "GET isOwner(); POST Bearer USAGE_REPORT_KEY (503 if unset; length-checked compare)."
+  },
+  "app/api/hub/verify/route.ts": {
+   "access": "user",
+   "why": "Verified session; answer is judged by an LLM with the expected value and the typed answer in one prompt -> prompt-injectable; on \"verified\" sets 30-day 0n_trusted cookie that unlocks /api/hub/inside."
+  },
+  "app/api/hub/workspaces/route.ts": {
+   "access": "user",
+   "why": "App JWT (HMAC HS256, APP_JWT_SECRET, constant-time) or verified session; resolves own workspaces; no tokens returned."
+  },
+  "app/api/ideas/route.ts": {
+   "access": "user",
+   "why": "Any valid app JWT (agency SSO). Returns scraped public idea-board data (934 rows); not tenant data."
+  },
+  "app/api/import/route.ts": {
+   "access": "user",
+   "why": "0n token (api_tokens hash) or verified session. CRM location only written when canUseLocation or the file carries a key verified against that location."
+  },
+  "app/api/installs/me/route.ts": {
+   "access": "user",
+   "why": "Verified session; own rows."
+  },
+  "app/api/installs/notify_signup/route.ts": {
+   "access": "public",
+   "why": "Public waitlist upsert (email + known integration id). No email is sent. Junk-row risk only."
+  },
+  "app/api/installs/start/route.ts": {
+   "access": "user",
+   "why": "Verified session; own row."
+  },
+  "app/api/installs/step_complete/route.ts": {
+   "access": "user",
+   "why": "Verified session; own row."
+  },
+  "app/api/integrations/quora/route.ts": {
+   "access": "public",
+   "why": "Public pass-through to Quora pixel with the public conversion token; lets anyone inject fake conversion events into the ad account (analytics pollution)."
+  },
+  "app/api/integrations/route.ts": {
+   "access": "user",
+   "why": "sessionUserId() (getUser). Own rows only. BUT POST connect stores credentials as plain JSON in user_vaults.encrypted_key (iv/salt empty) plus an 8-char key_hint. 0 such rows exist today."
+  },
+  "app/api/jaxx/ghl/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: verified caller; context only from the caller token"
+  },
+  "app/api/kb/route.ts": {
+   "access": "user",
+   "why": "Verified session; named location must pass canUseLocation; key is that location's own (getAuthForLocation)."
+  },
+  "app/api/knowledge/route.ts": {
+   "access": "public",
+   "why": "Public dump of council_knowledge Q&A (0 rows today)."
+  },
+  "app/api/landing-pages/deploy/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: owner only"
+  },
+  "app/api/landing-pages/generate/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: verified session; daily cap"
+  },
+  "app/api/landing-pages/render/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: verified session; sandboxed CSP"
+  },
+  "app/api/landing-pages/themes/route.ts": {
+   "access": "public",
+   "why": "Static theme list."
+  },
+  "app/api/lead-engine/capture/route.ts": {
+   "access": "service-token",
+   "why": "Bearer LEAD_ENGINE_TOKEN (set; unset -> 401). Non-constant-time compare."
+  },
+  "app/api/lead-engine/stats/route.ts": {
+   "access": "user",
+   "why": "Any app JWT; reads house lead_engine_seen with NO company filter (cross-tenant). 1 active agency today."
+  },
+  "app/api/lead-magnet/builtwith/route.ts": {
+   "access": "public",
+   "why": "Public showcase rows."
+  },
+  "app/api/lead-magnet/funnels/[funnelId]/recommendations/route.ts": {
+   "access": "user",
+   "why": "Verified session + funnel_config owner check."
+  },
+  "app/api/lead-magnet/funnels/[funnelId]/route.ts": {
+   "access": "user",
+   "why": "Verified session + owner check; PUT allow-listed fields."
+  },
+  "app/api/lead-magnet/funnels/route.ts": {
+   "access": "user",
+   "why": "Verified session; own funnels."
+  },
+  "app/api/lead-magnet/modal-selections/route.ts": {
+   "access": "public",
+   "why": "Public by design (thank-you page). Any subscriber_id + ANY recommendation ids (not scoped to the subscriber's funnel) -> applies those crm_tags in the funnel owner's CRM. The tag call goes through crmPost, which injects locationId and per lib/crm.ts the CRM rejects that with 422, so it likely does nothing today."
+  },
+  "app/api/lead-magnet/opt-in/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: lead magnet opt-in; per-IP cap; values escaped"
+  },
+  "app/api/lead-magnet/recommendations/route.ts": {
+   "access": "public",
+   "why": "Public by design, but returns funnel_config select(*) (owner user_id, from_email, reply_to, crm_pipeline_id, tags) and recommendations incl. crm_tag / crm_workflow_id."
+  },
+  "app/api/lead-magnet/verify/route.ts": {
+   "access": "public",
+   "why": "Link target: subscriber id (uuid) marks verified and sends delivery email via owner CRM; redirect is to own app URL (no open redirect)."
+  },
+  "app/api/leadscout/route.ts": {
+   "access": "user",
+   "why": "App JWT + agencyCanUseLocation(claims, locationId), or requireAddonAccess('lead0n') with profile location. Batch cap 25."
+  },
+  "app/api/learning/distil/route.ts": {
+   "access": "user",
+   "why": "App JWT; all queries filtered by claims.companyId."
+  },
+  "app/api/learning/facts/route.ts": {
+   "access": "user",
+   "why": "App JWT; company-scoped reads and updates."
+  },
+  "app/api/linkedin-bot/route.ts": {
+   "access": "user",
+   "why": "House = INTERNAL_DISPATCH_SECRET (timingSafeEqual) or verifyAdmin; user = verified session or 0n token (resolveToken). Users locked to own user_id; house-only actions gated."
+  },
+  "app/api/linkedin-bot/setup/route.ts": {
+   "access": "admin",
+   "why": "INTERNAL_DISPATCH_SECRET or verifyAdmin."
+  },
+  "app/api/locations/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin (verified session + profiles.is_admin)."
+  },
+  "app/api/log/route.ts": {
+   "access": "user",
+   "why": "App JWT; collectLog company-scoped EXCEPT lead_engine_seen and idea_runs, which are global (house prospect list leaks to any agency)."
+  },
+  "app/api/market-intel/generate-matches/route.ts": {
+   "access": "user",
+   "why": "Verified session; own matches; Groq spend per call."
+  },
+  "app/api/market-intel/matches/route.ts": {
+   "access": "user",
+   "why": "Verified session; filtered by user_id."
+  },
+  "app/api/market-intel/profile/route.ts": {
+   "access": "user",
+   "why": "Verified session; POST fetches any caller URL server-side (SSRF, redirects followed) and returns Groq-extracted fields from it."
+  },
+  "app/api/market-intel/skills/route.ts": {
+   "access": "public",
+   "why": "Public aggregate market data; sort column allow-listed; ilike substring."
+  },
+  "app/api/marketplace/accounts/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: Stripe Connect not open yet: owner only"
+  },
+  "app/api/marketplace/addon-checkout/route.ts": {
+   "access": "user",
+   "why": "bearer verified with getUser; prices from a server-side table; Origin header only builds success_url"
+  },
+  "app/api/marketplace/apps/[id]/route.ts": {
+   "access": "public",
+   "why": "public catalogue row via service role select('*') incl. app_config; active apps hold no header secrets today"
+  },
+  "app/api/marketplace/apps/route.ts": {
+   "access": "public",
+   "why": "active apps, fixed columns; q interpolated into .or() but ANDed with status=active"
+  },
+  "app/api/marketplace/checkout/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: Stripe Connect not open yet: owner only"
+  },
+  "app/api/marketplace/execute/[appId]/route.ts": {
+   "access": "user",
+   "why": "needs a user_installed_apps row, which any user can self-insert through RLS; app status not checked; executor does unrestricted webhook fetch, house Slack token, house Groq"
+  },
+  "app/api/marketplace/install-app/route.ts": {
+   "access": "user",
+   "why": "requires active app; paid apps go to Stripe; body user_email used as buyer email"
+  },
+  "app/api/marketplace/install-url/route.ts": {
+   "access": "public",
+   "why": "returns the public CRM app install URL / client id only"
+  },
+  "app/api/marketplace/install/route.ts": {
+   "access": "signed-webhook",
+   "why": "Ed25519 verified through verifyCrmRequest"
+  },
+  "app/api/marketplace/keys/route.ts": {
+   "access": "user",
+   "why": "bearer verified with getUser; scoped to caller"
+  },
+  "app/api/marketplace/my-apps/route.ts": {
+   "access": "user",
+   "why": "sessionUserId (getUser); queries scoped to caller"
+  },
+  "app/api/marketplace/onboard/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: Stripe Connect not open yet: owner only"
+  },
+  "app/api/marketplace/publish/route.ts": {
+   "access": "user",
+   "why": "non-VIP apps saved as draft, but execute ignores status so drafts run"
+  },
+  "app/api/marketplace/sso/route.ts": {
+   "access": "public",
+   "why": "stub, grants nothing; CRM_MARKETPLACE_SHARED_SECRET unused"
+  },
+  "app/api/marketplace/vendor/route.ts": {
+   "access": "user",
+   "why": "verified session, scoped to caller"
+  },
+  "app/api/mcp-store/route.ts": {
+   "access": "user",
+   "why": "verified session; .or() interpolation ANDed with recommended=true"
+  },
+  "app/api/mcp/call/route.ts": {
+   "access": "service-token",
+   "why": "MCP_BRIDGE_TOKEN (plain === compare); writes need MCP_ALLOWED_TOKENS"
+  },
+  "app/api/mcp/execute/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin or x-internal-secret INTERNAL_DISPATCH_SECRET"
+  },
+  "app/api/mcp/presets/route.ts": {
+   "access": "public",
+   "why": "static presets"
+  },
+  "app/api/mcp/route.ts": {
+   "access": "user",
+   "why": "JSON-RPC; initialize/tools/list public; tools/call needs a 0n_ token or MCP_PUBLIC_KEY (probe: no-auth sxo_scan refused); token scopes never enforced; sxo_scan/stack_scan fetch any URL | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/mcp/servers/[id]/route.ts": {
+   "access": "admin",
+   "why": "admin plus owner checks"
+  },
+  "app/api/mcp/servers/[id]/tools/route.ts": {
+   "access": "admin",
+   "why": "admin plus owner checks; server URL fetch admin-only"
+  },
+  "app/api/mcp/servers/route.ts": {
+   "access": "admin",
+   "why": "admin plus owner checks"
+  },
+  "app/api/media/route.ts": {
+   "access": "user",
+   "why": "bearer getUser, but uses the HOUSE PIT against the user's location and DELETE puts the raw id into the CRM path (../ traversal to any CRM endpoint)"
+  },
+  "app/api/member/profile/route.ts": {
+   "access": "user",
+   "why": "HMAC member session (APP_JWT_SECRET, throws if unset); contactId from signed session; allowlisted fields | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/member/session/route.ts": {
+   "access": "user",
+   "why": "issues HMAC member session; verified | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/migrate/import/route.ts": {
+   "access": "user",
+   "why": "verified session; resolveUserLocation + getAuthForLocation; fixed Brevo host"
+  },
+  "app/api/migrate/scan/route.ts": {
+   "access": "user",
+   "why": "verified session; fixed Brevo host"
+  },
+  "app/api/mkt/installs/route.ts": {
+   "access": "user",
+   "why": "app JWT of ANY installing CRM company; returns every agency's crm_installations (no company filter)"
+  },
+  "app/api/notes/brain/route.ts": {
+   "access": "user",
+   "why": "verified session, scoped to caller"
+  },
+  "app/api/notes/list/route.ts": {
+   "access": "user",
+   "why": "verified session; delete scoped by user_id"
+  },
+  "app/api/notes/route.ts": {
+   "access": "user",
+   "why": "verified session; user client on app_config (RLS blocks user writes: functional bug, table empty)"
+  },
+  "app/api/notes/think/route.ts": {
+   "access": "user",
+   "why": "verified session; Groq call per request with no meter"
+  },
+  "app/api/notifications/route.ts": {
+   "access": "user",
+   "why": "verified session; scoped by user_id"
+  },
+  "app/api/oauth/authorize/route.ts": {
+   "access": "user",
+   "why": "signed-in user redirected to unvalidated redirect_uri with a code (open redirect); client_id not checked"
+  },
+  "app/api/oauth/callback/route.ts": {
+   "access": "public",
+   "why": "CRM OAuth callback; no state nonce, binds install to the signed-in visitor and overwrites profiles.crm_location_id (login CSRF); failure redirect leaks client ids + secret fingerprints"
+  },
+  "app/api/oauth/install/agency/route.ts": {
+   "access": "public",
+   "why": "redirect to CRM authorize with fixed state 'agency'"
+  },
+  "app/api/oauth/install/blueprint/route.ts": {
+   "access": "public",
+   "why": "redirect with fixed state 'blueprint'"
+  },
+  "app/api/oauth/install/course/route.ts": {
+   "access": "public",
+   "why": "redirect with fixed state 'course'"
+  },
+  "app/api/oauth/install/subaccount/route.ts": {
+   "access": "public",
+   "why": "redirect with fixed state 'sub'"
+  },
+  "app/api/oauth/reauth/route.ts": {
+   "access": "user",
+   "why": "safeNext allows '/\\\\host' and '/<tab>/host'; callback later does new URL(next, req.url) -> off-site redirect"
+  },
+  "app/api/oauth/test/route.ts": {
+   "access": "public",
+   "why": "stub: any Authorization header returns success"
+  },
+  "app/api/oauth/token/route.ts": {
+   "access": "service-token",
+   "why": "checks client secret, ignores code; returns random tokens nothing accepts"
+  },
+  "app/api/oauth/userinfo/route.ts": {
+   "access": "public",
+   "why": "stub: any Authorization header -> cookie user or placeholder"
+  },
+  "app/api/og/blog/[slug]/route.ts": {
+   "access": "public",
+   "why": "SVG title card; service role read with no published filter; author_name/category not escaped; backing table blog_posts is anon-writable"
+  },
+  "app/api/onboarding/complete/route.ts": {
+   "access": "user",
+   "why": "verified session; location ownership checked"
+  },
+  "app/api/onboarding/crm/test-sync/route.ts": {
+   "access": "user",
+   "why": "verified session; trusts profiles.crm_location_id (settable by the callback CSRF)"
+  },
+  "app/api/onboarding/crm/verify/route.ts": {
+   "access": "user",
+   "why": "verified session; same raw crm_location_id trust"
+  },
+  "app/api/onboarding/import/route.ts": {
+   "access": "user",
+   "why": "verified session"
+  },
+  "app/api/onboarding/instructions/route.ts": {
+   "access": "public",
+   "why": "public template; caller's own email only when signed in"
+  },
+  "app/api/onboarding/scan-website/route.ts": {
+   "access": "user",
+   "why": "verified session; fetches any URL (SSRF, returns extracted text) and spends Groq"
+  },
+  "app/api/onboarding/tour/route.ts": {
+   "access": "user",
+   "why": "verified session"
+  },
+  "app/api/personalize/route.ts": {
+   "access": "public",
+   "why": "CORS *; per-instance in-memory 30/min throttle; AI spend"
+  },
+  "app/api/portal/[locationId]/summary/route.ts": {
+   "access": "user",
+   "why": "app JWT + location_connections company check (probe: 401 without bearer)"
+  },
+  "app/api/profile/provision-status/route.ts": {
+   "access": "user",
+   "why": "verified session"
+  },
+  "app/api/profile/smart-capture/route.ts": {
+   "access": "user",
+   "why": "user client; column privileges limit writable profile fields"
+  },
+  "app/api/prospect/site/route.ts": {
+   "access": "service-token",
+   "why": "LEAD_ENGINE_TOKEN (plain === compare); body.locationId unchecked for token holder"
+  },
+  "app/api/provision/crm-subaccount/route.ts": {
+   "access": "user",
+   "why": "self or x-internal-secret (timing-safe) + crmAccountIncluded gate"
+  },
+  "app/api/provision/cro9/route.ts": {
+   "access": "admin",
+   "why": "internal secret or admin"
+  },
+  "app/api/provision/location/route.ts": {
+   "access": "user",
+   "why": "verified session; provisionSubLocation gated"
+  },
+  "app/api/provision/route.ts": {
+   "access": "user",
+   "why": "self or x-internal-secret (timing-safe)"
+  },
+  "app/api/recap/route.ts": {
+   "access": "user",
+   "why": "getAuthContext (verified) + canUseLocation; AI cached daily"
+  },
+  "app/api/registry/list/route.ts": {
+   "access": "public",
+   "why": "service role, fixed columns of active MCP/UCP rows + scan gate; .or() interpolation ANDed with status=active"
+  },
+  "app/api/remote/agents/[id]/run/route.ts": {
+   "access": "user",
+   "why": "verified session, owner check; runs caller prompt on house Groq (unmetered) and posts to caller-chosen Slack channel with house SLACK_BOT_TOKEN"
+  },
+  "app/api/remote/agents/route.ts": {
+   "access": "user",
+   "why": "verified session; POST stores caller-chosen slack_channel (probe: 401 no cookie / forged cookie)"
+  },
+  "app/api/reports/run/route.ts": {
+   "access": "public",
+   "why": "REPORT_BUILDER_ADMIN_TOKEN unset in prod -> any request with NO Origin header passes (probe: 400 'url required' with no Origin, 401 with evil Origin); then fetches any URL"
+  },
+  "app/api/request-access/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: request-access form; per-IP cap"
+  },
+  "app/api/saas/configure/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: GET returns the static catalogue; POST requires a verified caller with a daily cap"
+  },
+  "app/api/saas/route.ts": {
+   "access": "user",
+   "why": "app JWT, scoped to claims.companyId"
+  },
+  "app/api/scan/stats/route.ts": {
+   "access": "admin",
+   "why": "verifyAdmin or CRON_SECRET bearer; house location fixed"
+  },
+  "app/api/scanner/analyze/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: anonymous extension scans are recorded; per-IP cap; internal secret skips the cap"
+  },
+  "app/api/scanner/bulk/route.ts": {
+   "access": "public",
+   "why": "no auth required; fetches up to 50 caller URLs per request (12s each, follow redirects); saves only for a verified session"
+  },
+  "app/api/scanner/save-lead/route.ts": {
+   "access": "user",
+   "why": "0n_ token validated; scan ownership + canUseLocation; per-location credential"
+  },
+  "app/api/scans/list/route.ts": {
+   "access": "user",
+   "why": "verified session; scoped by user_id"
+  },
+  "app/api/security/challenge/route.ts": {
+   "access": "user",
+   "why": "verified Supabase session; but resolve takes caller challenge_id+session_id with no check they belong to the caller, and 'add' lets a user seed their own known-answer challenge"
+  },
+  "app/api/security/interrupt/route.ts": {
+   "access": "user",
+   "why": "verified session; pauses queue for caller-supplied session_id with no ownership check"
+  },
+  "app/api/security/queue/route.ts": {
+   "access": "user",
+   "why": "verified session; list/enqueue/dequeue/cancel on caller-supplied session_id/queue_id, no ownership check (IDOR)"
+  },
+  "app/api/security/scan/[targetType]/[targetId]/route.ts": {
+   "access": "public",
+   "why": "by design public; returns whole registry_security_scans row incl. target_url (user_mcp ids are userId:slug)"
+  },
+  "app/api/security/scan/route.ts": {
+   "access": "user",
+   "why": "verified session or x-internal-secret; any user can overwrite the scan verdict of ANY target (no ownership); latent install-gate bypass once VIRUSTOTAL_API_KEY is set"
+  },
+  "app/api/security/score/route.ts": {
+   "access": "user",
+   "why": "verified session; applies caller-chosen signals (incl. verification_passed +20) to caller-supplied session_id and returns full session row of any session id"
+  },
+  "app/api/security/timeline/route.ts": {
+   "access": "user",
+   "why": "verified session; scoped to user.id"
+  },
+  "app/api/services/connect/route.ts": {
+   "access": "user",
+   "why": "0n_ api token (hashed lookup) or verified session; SSRF: verifyEndpoint templates like {instance_url}/{api_url}/{url}/{store_url}/{base_url} take caller URLs and the body of non-2xx replies is echoed"
+  },
+  "app/api/services/list/route.ts": {
+   "access": "public",
+   "why": "catalog public; connection status only for verified caller"
+  },
+  "app/api/services/register/route.ts": {
+   "access": "user",
+   "why": "0n_ api token validated against api_tokens; scoped to token user | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/services/stack-scan/checkout/route.ts": {
+   "access": "public",
+   "why": "guest Stripe checkout by design; fixed price, quantity capped"
+  },
+  "app/api/services/stack-scan/submit/route.ts": {
+   "access": "public",
+   "why": "paid Stripe checkout session id is the capability; Stripe verifies payment_status"
+  },
+  "app/api/services/unregister/route.ts": {
+   "access": "user",
+   "why": "0n_ api token; scoped to token user | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/settings/google-key/route.ts": {
+   "access": "user",
+   "why": "verified session + RLS user client; stores SA private key in profiles in plaintext (hygiene)"
+  },
+  "app/api/sheets/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: house Google service account"
+  },
+  "app/api/site/plan/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: app JWT; location must be one the agency can use"
+  },
+  "app/api/site/render/route.ts": {
+   "access": "public",
+   "why": "pure render, no account access"
+  },
+  "app/api/site/targets/route.ts": {
+   "access": "user",
+   "why": "0n_ token + canUseLocation, app JWT + agencyCanUseLocation, or verified session + canUseLocation (fixed 2026-12-12)"
+  },
+  "app/api/slack/commands/0n/route.ts": {
+   "access": "signed-webhook",
+   "why": "Slack v0 HMAC, timing-safe, 5-min window"
+  },
+  "app/api/slack/commands/0ncourse/route.ts": {
+   "access": "signed-webhook",
+   "why": "runSlashCommand verifies Slack signature"
+  },
+  "app/api/slack/commands/0ncrm/route.ts": {
+   "access": "signed-webhook",
+   "why": "runSlashCommand verifies Slack signature"
+  },
+  "app/api/slack/commands/0nexec/route.ts": {
+   "access": "signed-webhook",
+   "why": "runSlashCommand verifies Slack signature"
+  },
+  "app/api/slack/commands/0nmarket/route.ts": {
+   "access": "signed-webhook",
+   "why": "runSlashCommand verifies Slack signature"
+  },
+  "app/api/slack/commands/0npost/route.ts": {
+   "access": "signed-webhook",
+   "why": "runSlashCommand verifies Slack signature"
+  },
+  "app/api/slack/commands/0nscan/route.ts": {
+   "access": "signed-webhook",
+   "why": "runSlashCommand verifies Slack signature"
+  },
+  "app/api/slack/commands/0nscore/route.ts": {
+   "access": "signed-webhook",
+   "why": "runSlashCommand verifies Slack signature"
+  },
+  "app/api/slack/commands/route.ts": {
+   "access": "signed-webhook",
+   "why": "Slack HMAC (non-constant-time compare); then forwards to /api/bridge/message with only channel+channelIdentity, which that route trusts with no secret (latent: channel_sessions table absent in pwu)"
+  },
+  "app/api/slack/events/route.ts": {
+   "access": "signed-webhook",
+   "why": "url_verification echo unsigned (text/plain), all events HMAC-verified"
+  },
+  "app/api/slack/interactive/route.ts": {
+   "access": "signed-webhook",
+   "why": "2026-12-13: Slack v0 signature; fails closed"
+  },
+  "app/api/slack/interactivity/route.ts": {
+   "access": "signed-webhook",
+   "why": "Slack HMAC verified"
+  },
+  "app/api/slack/oauth/bootstrap/route.ts": {
+   "access": "admin",
+   "why": "Bearer Supabase token verified with auth.getUser + profiles.is_admin (not user-updatable)"
+  },
+  "app/api/slack/oauth/install/route.ts": {
+   "access": "public",
+   "why": "redirect to Slack authorize; no state param (OAuth CSRF hygiene)"
+  },
+  "app/api/slack/oauth/route.ts": {
+   "access": "public",
+   "why": "Slack code exchange; links installer to 0n account by Slack-reported email (first 200 auth users only)"
+  },
+  "app/api/snapshot/backfill/route.ts": {
+   "access": "user",
+   "why": "app JWT; targets limited to the JWT company's verified location_connections"
+  },
+  "app/api/snapshot/manifest/route.ts": {
+   "access": "user",
+   "why": "app JWT; static registry data"
+  },
+  "app/api/snapshot/template/route.ts": {
+   "access": "user",
+   "why": "app JWT; POST checks location_connections for the JWT company"
+  },
+  "app/api/snapshots/deploy/route.ts": {
+   "access": "admin",
+   "why": "verified session + profiles.role admin/owner (role not user-updatable); webhook secret unset so that path is off"
+  },
+  "app/api/snapshots/route.ts": {
+   "access": "user",
+   "why": "app JWT; scoped to JWT company"
+  },
+  "app/api/social/accounts/route.ts": {
+   "access": "user",
+   "why": "Bearer Supabase token via auth.getUser; location from profile; house CRM key"
+  },
+  "app/api/social/bulk/route.ts": {
+   "access": "user",
+   "why": "verified session; unmetered Groq (8000 max_tokens, unbounded topics)"
+  },
+  "app/api/social/categories/route.ts": {
+   "access": "user",
+   "why": "verified session; location from profile; house CRM key"
+  },
+  "app/api/social/connect/route.ts": {
+   "access": "user",
+   "why": "Bearer token (getUser) or verified cookie; location from profile; tries house agency keys"
+  },
+  "app/api/social/csv/route.ts": {
+   "access": "user",
+   "why": "verified session; location from profile; house CRM key"
+  },
+  "app/api/social/disconnect/route.ts": {
+   "access": "user",
+   "why": "Bearer token via getUser; caller accountId spliced unencoded into CRM path with house key (path traversal to another location)"
+  },
+  "app/api/social/generate/route.ts": {
+   "access": "user",
+   "why": "verified session; Groq/Gemini 4000 tokens"
+  },
+  "app/api/social/post/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: CRM social for own location; house-account platforms owner only"
+  },
+  "app/api/social/posts/route.ts": {
+   "access": "user",
+   "why": "verified session; DELETE splices caller postId unencoded into CRM path/query with house key"
+  },
+  "app/api/social0n/comment/route.ts": {
+   "access": "user",
+   "why": "verified session; Groq 3x400 tokens"
+  },
+  "app/api/social0n/generate/route.ts": {
+   "access": "user",
+   "why": "verified session; Groq 3x600 tokens"
+  },
+  "app/api/social0n/score/route.ts": {
+   "access": "user",
+   "why": "verified session; local scoring"
+  },
+  "app/api/sso/route.ts": {
+   "access": "signed-webhook",
+   "why": "payload decrypted with app shared secrets (real); but the CRM user's email inside it is attacker-choosable and is used as the 0n identity join key (ensureOnAccount writes crm_location_id; JWT carries email)"
+  },
+  "app/api/stack/bulk/[jobId]/export/route.ts": {
+   "access": "user",
+   "why": "sk_ key hash or verified session; job owner checked"
+  },
+  "app/api/stack/bulk/[jobId]/route.ts": {
+   "access": "user",
+   "why": "sk_ key or verified session; job owner checked"
+  },
+  "app/api/stack/bulk/route.ts": {
+   "access": "user",
+   "why": "sk_ key or verified session; rows written under caller"
+  },
+  "app/api/stack/contacts/route.ts": {
+   "access": "user",
+   "why": "sk_ key or verified session; scoped to caller"
+  },
+  "app/api/stack/enrich/route.ts": {
+   "access": "user",
+   "why": "sk_ key or verified session; server fetches https://<caller domain> (blind, capped 100)"
+  },
+  "app/api/stack/keys/route.ts": {
+   "access": "user",
+   "why": "verified session only; scoped to caller"
+  },
+  "app/api/stack/usage/route.ts": {
+   "access": "user",
+   "why": "sk_ key or verified session; scoped to caller"
+  },
+  "app/api/stripe/route.ts": {
+   "access": "user",
+   "why": "sessionUserId uses auth.getUser; customer from profile; price list public; checkout accepts any price_id (low)"
+  },
+  "app/api/subscribe/route.ts": {
+   "access": "user",
+   "why": "verified session; fixed tier price map"
+  },
+  "app/api/switches/route.ts": {
+   "access": "user",
+   "why": "Bearer token via getUser; scoped to user"
+  },
+  "app/api/sxo-aeo/history/route.ts": {
+   "access": "public",
+   "why": "verified session scopes to user; anonymous sees last 10 anonymous scans"
+  },
+  "app/api/sxo-aeo/markdown/[scanId]/route.ts": {
+   "access": "public",
+   "why": "no auth; any scan markdown by uuid"
+  },
+  "app/api/sxo-aeo/scan/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: verified caller; public URLs only; daily cap"
+  },
+  "app/api/sxo-indexer/customers/route.ts": {
+   "access": "user",
+   "why": "verified session; POST writes caller-chosen plan_tier and caps (free -> power)"
+  },
+  "app/api/sxo-indexer/domains/route.ts": {
+   "access": "user",
+   "why": "verified session; domain cap from customer row (self-raisable via customers POST)"
+  },
+  "app/api/sxo-indexer/runs/route.ts": {
+   "access": "user",
+   "why": "verified session; domain ownership checked"
+  },
+  "app/api/sxo-indexer/tick/route.ts": {
+   "access": "cron-secret",
+   "why": "2026-12-13: Bearer CRON_SECRET only"
+  },
+  "app/api/sxo-indexer/verify/route.ts": {
+   "access": "user",
+   "why": "verified session; ownership checked; key-file proof of domain"
+  },
+  "app/api/sxo/crawl/route.ts": {
+   "access": "user",
+   "why": "app JWT; scoped to JWT company"
+  },
+  "app/api/sxo/site/route.ts": {
+   "access": "user",
+   "why": "app JWT; site must belong to JWT company"
+  },
+  "app/api/tasks/ai/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: verified caller; daily cap"
+  },
+  "app/api/tasks/sync/route.ts": {
+   "access": "user",
+   "why": "verified session; syncs caller only"
+  },
+  "app/api/tasks/unified/route.ts": {
+   "access": "user",
+   "why": "verified session; PATCH spreads the whole body into a service-role update (user_id, guardian fields, sources) on the caller's row"
+  },
+  "app/api/tokens/route.ts": {
+   "access": "user",
+   "why": "verified session; scopes caller-chosen (no consumer enforces them)"
+  },
+  "app/api/tools/[tool]/route.ts": {
+   "access": "public",
+   "why": "Returns one tool definition from the static 0nmcp SERVICE_CATALOG; no user data"
+  },
+  "app/api/tools/catalog/route.ts": {
+   "access": "public",
+   "why": "Static catalog search/stats from the npm package; no DB"
+  },
+  "app/api/tools/email-paste/think/route.ts": {
+   "access": "user",
+   "why": "handleThink (lib/brain/think-route.ts) requires a verified Supabase session (verify-session wrapper). Probed: forged cookie -> 401. Header comment 'Public route' is stale. No rate limit on Groq spend per account."
+  },
+  "app/api/tools/execute/route.ts": {
+   "access": "user",
+   "why": "Verified session; CRM tools run against profile.crm_location_id (server-set, location-scoped tokens); others via the user's own 0n3 token. Probed: forged cookie -> 401."
+  },
+  "app/api/tools/route.ts": {
+   "access": "user",
+   "why": "verifyAppJwt (HS256 pinned, constant-time compare). Probed: no JWT -> 401."
+  },
+  "app/api/track/download/route.ts": {
+   "access": "public",
+   "why": "Unauthenticated analytics insert into download_events with caller-supplied user_id; pollution only"
+  },
+  "app/api/track/onboarding/route.ts": {
+   "access": "public",
+   "why": "Unauthenticated analytics insert into onboarding_events with caller-supplied user_id/metadata; pollution only"
+  },
+  "app/api/training/route.ts": {
+   "access": "admin",
+   "why": "2026-12-13: admin dashboard"
+  },
+  "app/api/ucp/catalog/route.ts": {
+   "access": "public",
+   "why": "Public product catalog (status=active). Returns select('*') incl. total_revenue_cents and vendor_id; q interpolated into PostgREST .or() filter"
+  },
+  "app/api/ucp/checkout/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: creates a Stripe checkout for an active product at its own price; metadata server-built; per-IP cap; get_session returns status of a UCP order only"
+  },
+  "app/api/ucp/fulfillment/route.ts": {
+   "access": "service-token",
+   "why": "2026-12-13: called by our Stripe webhook with INTERNAL_DISPATCH_SECRET"
+  },
+  "app/api/ucp/install/route.ts": {
+   "access": "user",
+   "why": "Verified session; free + one-click fulfillment types + security-scan gate only. Probed: forged cookie -> 401."
+  },
+  "app/api/ucp/orders/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: status/deliverable of one order by its unguessable id; listing requires a verified session and is limited to the buyer"
+  },
+  "app/api/user/role/route.ts": {
+   "access": "user",
+   "why": "Bearer access token verified with auth.getUser(token); PATCH limited to hidden_features/sidebar_order on own row. Probed: bogus bearer -> 401."
+  },
+  "app/api/vault/connections/route.ts": {
+   "access": "user",
+   "why": "Verified session; listConnections(agencyForUser(user.id)) never selects ciphertext. Probed: forged cookie -> 401."
+  },
+  "app/api/voice/think/route.ts": {
+   "access": "user",
+   "why": "handleThink verified session; Groq spend per call. Probed: forged cookie -> 401."
+  },
+  "app/api/wallet/route.ts": {
+   "access": "user",
+   "why": "Verified session; own wallet + ledger only. Probed: no cookie and forged cookie -> 401."
+  },
+  "app/api/wallet/topup/route.ts": {
+   "access": "user",
+   "why": "Verified session; server-built Stripe metadata (user_id, kind, cents) with $5-$1000 clamp. Not probed (would create a Stripe session)."
+  },
+  "app/api/web-tools/route.ts": {
+   "access": "user",
+   "why": "Verified session; own web_tracking_config row; custom_head is the user's own snippet (self only). Probed: forged cookie -> 401."
+  },
+  "app/api/webhooks/automation/[workflowId]/route.ts": {
+   "access": "public",
+   "why": "Unsigned webhook; the workflow UUID is the only secret. Runs the owner's workflow steps through /api/automations/execute with INTERNAL_DISPATCH_SECRET as workflow.user_id, attacker controls trigger data, response echoes step outputs. Probed: made-up id -> 404 (no signature/secret check)."
+  },
+  "app/api/webhooks/crm/route.ts": {
+   "access": "signed-webhook",
+   "why": "Ed25519 verify (lib/crm/webhook-signature.ts) for every handled event, app allow list, webhookId dedupe. Unhandled events are 200-dropped without verification (no side effects). Probed: unsigned INSTALL -> 401 reason=unsigned."
+  },
+  "app/api/webhooks/discord/route.ts": {
+   "access": "signed-webhook",
+   "why": "2026-12-13: Discord Ed25519 (DISCORD_PUBLIC_KEY); fails closed"
+  },
+  "app/api/webhooks/linkedin/route.ts": {
+   "access": "signed-webhook",
+   "why": "2026-12-13: GET is the LinkedIn challenge; POST requires X-LI-Signature"
+  },
+  "app/api/webhooks/marketplace/[installation_id]/route.ts": {
+   "access": "public",
+   "why": "Unsigned; installation UUID is the only secret; runs the installed .0n app as install.user_id with attacker body as trigger. 0 active webhook-trigger installs today. Probed: made-up id -> 404."
+  },
+  "app/api/webhooks/slack/route.ts": {
+   "access": "signed-webhook",
+   "why": "2026-12-13: Slack v0 signature; fails closed"
+  },
+  "app/api/webhooks/stripe/route.ts": {
+   "access": "signed-webhook",
+   "why": "constructEvent with STRIPE_WEBHOOK_SECRET (fails closed). But it trusts session.metadata (user_id, kind/cents, type/addon_slug/tier_name/tier_level, entitlement_slug, capabilities, location_id) that /api/ucp/checkout lets any caller write. Probed: no signature -> 400."
+  },
+  "app/api/webhooks/telegram/route.ts": {
+   "access": "signed-webhook",
+   "why": "2026-12-13: Telegram secret token header; fails closed"
+  },
+  "app/api/webhooks/whatsapp/route.ts": {
+   "access": "signed-webhook",
+   "why": "2026-12-13: GET is the Meta hub verify handshake; POST requires X-Hub-Signature-256; fails closed"
+  },
+  "app/api/webhooks/wordpress/route.ts": {
+   "access": "user",
+   "why": "Requires a valid 0n token, but the channel session is looked up by caller-supplied site_url and the bridge acts as THAT session's owner, not the token's. Latent: channel_sessions absent. | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+  },
+  "app/api/widgets/chat/route.ts": {
+   "access": "public",
+   "why": "Public widget by design; refuses unless widget_configs enabled for the location; per-instance in-memory throttle (15/min/location); runs the location's active CRM agent."
+  },
+  "app/api/widgets/config/[key]/route.ts": {
+   "access": "user",
+   "why": "verifyAppJwt; location checked against listAgencyLocations(companyId); config fields allow-listed."
+  },
+  "app/api/widgets/lead/[key]/route.ts": {
+   "access": "public",
+   "why": "Public form by design; create-contact only, widget must be enabled for the location, per-instance throttle 20/min."
+  },
+  "app/api/widgets/marketplace/catalog/route.ts": {
+   "access": "public",
+   "why": "2026-12-13: active catalogue; install state only for a 0n token holder"
+  },
+  "app/api/widgets/marketplace/checkout/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: 0n token or verified session; locationId is not an identity"
+  },
+  "app/api/widgets/marketplace/install/route.ts": {
+   "access": "user",
+   "why": "2026-12-13: 0n token or verified session; locationId is not an identity"
+  },
+  "app/api/workflow-action/execute/route.ts": {
+   "access": "signed-webhook",
+   "why": "2026-12-13: CRM Ed25519 signature, or internal secret from /start"
+  },
+  "app/api/workflow-action/start/route.ts": {
+   "access": "signed-webhook",
+   "why": "2026-12-13: CRM Ed25519 signature, or internal secret from our own start action"
+  },
+  "app/api/workflow-trigger/subscribe/route.ts": {
+   "access": "public",
+   "why": "No auth; only console.logs the body (log injection / log volume)."
+  },
+  "app/api/workflow-triggers/register/route.ts": {
+   "access": "public",
+   "why": "No auth; upserts workflow_trigger_registrations (location_id, workflow_id, webhook_url) from caller input; nothing reads the table today. Probed: invalid JSON -> 500."
+  },
+  "app/api/workflows/[locationId]/route.ts": {
+   "access": "user",
+   "why": "verifyAppJwt + location must be in listAgencyLocations(companyId)."
+  },
+  "app/api/workflows/blog-to-social/route.ts": {
+   "access": "user",
+   "why": "Verified session (canUseLocation for named location) OR x-webhook-secret (=== compare) OR x-crm-pit equal to a house PIT. Probed: no auth -> 401."
+  },
+  "app/api/workflows/blog-to-social/status/route.ts": {
+   "access": "public",
+   "why": "No auth; returns any workflow_executions row (input incl. trigger_data, steps, result) by UUID. Probed: made-up id -> 404 (no auth gate)."
+  },
+  "app/api/workflows/route.ts": {
+   "access": "user",
+   "why": "Verified session; lists/runs named workflows on the shared 0nMCP server (ONMCP_URL, localhost in the last env pull, so 502 in prod). Any free account could run house .0n workflows if ONMCP_URL is ever set. Probed: forged cookie -> 401."
+  },
+  "app/api/workspace/claim/route.ts": {
+   "access": "user",
+   "why": "Verified session (comment 'cookie-only, no getUser' is stale: verify-session wrapper calls getUser); provisionSubLocation gated by crmAccountIncluded (crm_ plan_status or admin). Not probed (provisioning path)."
+  }
+ }
+}

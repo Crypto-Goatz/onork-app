@@ -9,6 +9,7 @@
  * Returns the full report bundle or a "generating" / "failed" status.
  */
 
+import { safeEqual } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { TIER_META } from '@/lib/hipaa/report-types'
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!order) return NextResponse.json({ error: 'not_found' }, { status: 404 })
 
   const authed =
-    (WEBHOOK_SECRET && wh === WEBHOOK_SECRET) ||
+    (WEBHOOK_SECRET && safeEqual(wh, WEBHOOK_SECRET)) ||
     (token && order.report_view_token && token === order.report_view_token)
 
   if (!authed) return NextResponse.json({ error: 'unauthorised' }, { status: 401 })

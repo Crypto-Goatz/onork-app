@@ -8,6 +8,7 @@
  * Auth: webhook secret (x-hipaa-webhook-secret) — server-to-server only.
  */
 
+import { safeEqual } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateReport } from '@/lib/hipaa/ai-generate'
@@ -25,7 +26,7 @@ function admin() {
 
 export async function POST(req: NextRequest) {
   const wh = req.headers.get('x-hipaa-webhook-secret') || ''
-  if (!WEBHOOK_SECRET || wh !== WEBHOOK_SECRET) {
+  if (!WEBHOOK_SECRET || !safeEqual(wh, WEBHOOK_SECRET)) {
     return NextResponse.json({ error: 'unauthorised' }, { status: 401 })
   }
 
