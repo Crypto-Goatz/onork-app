@@ -361,7 +361,7 @@ git add -A && git commit -m "Canvas: execution engine with CRM pipeline tracking
 ```typescript
 import CryptoJS from 'crypto-js';
 
-const SHARED_SECRET = process.env.CRM_SSO_SHARED_SECRET || 'a420cba6-4e6e-47ba-80e6-75cb57ebf71a';
+const SHARED_SECRET = process.env.CRM_SSO_SHARED_SECRET; // set in Vercel; never inline a fallback
 
 export async function POST(req) {
   const { encrypted } = await req.json();
