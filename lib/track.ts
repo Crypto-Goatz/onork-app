@@ -3,24 +3,38 @@
 /**
  * The 0nCore event map.
  *
- * The CRO9 collector already loads sitewide from layout.tsx and handles
- * sessions, clicks and engagement on its own. This is the layer above it: the
- * named business events the site plan calls for, so "how many agencies clicked
- * Install versus Start free" is a question with an answer.
+ * The cro9.com tracker loads on marketing pages from layout.tsx (see
+ * lib/analytics/boot-script.ts) and handles sessions, clicks and engagement on
+ * its own. This is the layer above it: the named business events, so "how many
+ * agencies clicked Install versus Start free" is a question with an answer.
+ *
+ * WHERE THEY GO (2026-12-12). One call sends the same event, same parameters,
+ * to the cro9.com tracker (window.CRO9.track, a custom event on site row
+ * fafb9882…) and to GA4 (gtag, G-BE81T6STW6). Before this, track() called
+ * window.cro9.track(), a method the old embed never had, and a second path
+ * behind NEXT_PUBLIC_ANALYTICS_ENDPOINT, which was not in the production
+ * bundle: every event named here was lost.
  *
  * WHY A CLOSED UNION. An analytics call is fire-and-forget — a typo'd event
  * name fails silently and is only discovered weeks later when the funnel has a
  * hole in it. Naming the events in the type system means a mistake is a build
  * error instead of a missing row.
  *
- * NEVER THROWS. Analytics must not be able to break a page. Every path is
- * wrapped, and a failed send is dropped rather than retried — a lost event is
- * worth far less than a working CTA.
+ * NEVER THROWS, never blocks. If neither destination has loaded within 10
+ * seconds (blocked, or a signed-in page where CRO9 is not loaded) the event is
+ * dropped. A lost event is worth far less than a working CTA. Never put an
+ * email address or anything typed into a form in `props`.
+ *
+ * sign_up itself is NOT sent from here: it is a server-side conversion at the
+ * confirmation click (lib/analytics/sign-up-conversion.ts).
  */
+
+import { sendEvent } from '@/lib/analytics/browser'
 
 export type TrackEvent =
   | 'cta_install_crm'      // → the marketplace listing
   | 'cta_signup_direct'    // → Door B signup
+  | 'sign_up_started'      // sign-up form accepted; the confirmation email is on its way (not a conversion)
   | 'pricing_view'
   | 'capability_expand'
   | 'doc_read'
@@ -29,49 +43,12 @@ export type TrackEvent =
 
 type Props = Record<string, string | number | boolean | null | undefined>
 
-declare global {
-  interface Window {
-    cro9?: { track?: (name: string, props?: Props) => void }
-    dataLayer?: unknown[]
-  }
-}
-
 export function track(event: TrackEvent, props: Props = {}): void {
   if (typeof window === 'undefined') return
-
-  const payload = {
-    event,
-    ...props,
-    path: window.location.pathname,
-    ts: Date.now(),
-  }
-
-  // 1. CRO9, if the collector has finished loading. It is loaded async, so it
-  //    may not be there yet on a fast click — that is fine, the beacon below
-  //    is the durable path.
   try {
-    window.cro9?.track?.(event, payload)
+    sendEvent(event, { ...props, path: window.location.pathname })
   } catch {
-    /* collector problems are never the page's problem */
-  }
-
-  // 2. Our own sink. sendBeacon survives the page unloading, which matters
-  //    precisely for the events worth measuring — the ones where the click
-  //    navigates away.
-  try {
-    const endpoint = process.env.NEXT_PUBLIC_ANALYTICS_ENDPOINT
-    if (!endpoint) return
-    const body = JSON.stringify({
-      site: process.env.NEXT_PUBLIC_ANALYTICS_SITE_ID || '0ncore',
-      ...payload,
-    })
-    if (navigator.sendBeacon) {
-      navigator.sendBeacon(endpoint, new Blob([body], { type: 'application/json' }))
-    } else {
-      void fetch(endpoint, { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'application/json' } })
-    }
-  } catch {
-    /* dropped on purpose — see the header */
+    /* the scoreboard is not allowed to break the page it is scoring */
   }
 }
 
