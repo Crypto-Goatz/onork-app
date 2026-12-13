@@ -402,3 +402,50 @@ export function isRetiredCrmApp(appId: string | null | undefined): boolean {
     (app) => app.appId === appId || appId.startsWith(app.appIdPrefix)
   )
 }
+
+// ── WHICH APP IDs ARE OURS — the webhook receivers' allowlist ────────────────
+//
+// WHY THIS EXISTS. The CRM signs EVERY marketplace app's webhooks with ONE
+// platform key pair (lib/crm/webhook-signature.ts). So a valid signature header
+// proves the CRM sent the bytes — it does NOT prove the event was meant for
+// one of our apps. Any other developer's app installed on the same location
+// receives its own signed UNINSTALL / LocationUpdate and can re-POST it to our
+// URL, and it verifies. The appId inside the signed body is what binds an event
+// to an app, so a receiver must check it against this list before acting.
+//
+// The two sub-account apps that are not CrmApp records above (6a7178a4…, the
+// live sub-account app the OAuth callback installs as 'subaccount-v2', and the
+// Course Builder 69801f7a…) are named here with the same env overrides the
+// callback and lib/crm.ts credsForApp already use, so the three agree.
+//
+// Retired apps are never ours to act on, even if an env var still names one.
+
+const SUBACCOUNT_V2_APP_ID = '6a7178a4e8d7c3c038c593b3'
+const COURSE_BUILDER_APP_ID = '69801f7a533633818a22921c'
+const LEGACY_MARKETPLACE_APP_ID = '69c762225a31e1cd2f28dd4c'
+
+/** The app id half of a CRM client id (`<appId>-<suffix>`). */
+function appIdFromClientId(clientId: string | undefined): string {
+  return (clientId || '').split('-')[0] || ''
+}
+
+/** Every app id this deployment answers webhooks and workflow actions for. */
+export function ourCrmAppIds(): ReadonlySet<string> {
+  const ids = [
+    LEGACY_MARKETPLACE_APP_ID,
+    SUB_LOCATION_APP.appId,
+    SUBACCOUNT_V2_APP_ID,
+    appIdFromClientId(process.env.CRM_SUBACCT_CLIENT_ID),
+    process.env.CRM_SUBACCT_APP_ID || '',
+    AGENCY_APP.appId,
+    AGENCY_V2_APP.appId,
+    process.env.CRM_COURSE_APP_ID || COURSE_BUILDER_APP_ID,
+    BLUEPRINT_APP.appId, // '' until the portal step lands — filtered below
+  ]
+  return new Set(ids.map((id) => id.trim()).filter((id) => id && !isRetiredCrmApp(id)))
+}
+
+/** True only for a non-empty app id that is one of ours and not retired. */
+export function isOurCrmApp(appId: string | null | undefined): boolean {
+  return !!appId && ourCrmAppIds().has(appId)
+}

@@ -7,6 +7,8 @@ import { legPriceCents } from '@/lib/crm/registry'
 import { draftMessage, scoreAndRoute, noteOnContact } from '@/lib/burst/ai-actions'
 import { fireTrigger } from '@/lib/crm/triggers'
 import { mintMemberLink } from '@/lib/member/token'
+import { verifyCrmRequest, describeRefusal } from '@/lib/crm/webhook-signature'
+import { ourCrmAppIds } from '@/lib/crm-apps'
 
 /**
  * POST /api/crm/action/:actionKey — a native workflow step calling 0nCORE.
@@ -17,24 +19,25 @@ import { mintMemberLink } from '@/lib/member/token'
  * rest of their workflow continues on.
  *
  * ─────────────────────────────────────────────────────────────────────────────
- * IT FAILS CLOSED, AND THAT IS THE POINT RIGHT NOW.
+ * EVERY CALL IS VERIFIED AS COMING FROM THE CRM, OR REFUSED.
  *
- * The exact callback-verification mechanism (header name, signing scheme) is
- * revealed by the portal only after the action shell is saved, and that has not
- * happened yet. So this route REFUSES every call until CRM_ACTION_SECRET is set,
- * rather than running unverified.
+ * The CRM signs the raw body with ITS private key (Ed25519, in CRM_SIGNATURE_HEADER)
+ * and publishes the public key. Verification lives in ONE helper,
+ * lib/crm/webhook-signature.ts, which holds the ONE list of published keys.
+ * This route used to inline its own copy of a single key — the one the CRM
+ * stops using on 2026-12-21 07:30 UTC — so after the rotation it would have
+ * refused every genuine call as a bad signature.
  *
- * The alternative — accept anything while we wait for the contract — would be an
- * unauthenticated, internet-facing endpoint that writes to customer CRM accounts.
- * This repo has already shipped that mistake once: /api/admin/linkedin-queue sat
- * open, leaked user ids and content, and could publish to a user's real LinkedIn.
- * A 503 that says "not finished" costs a day; an open write endpoint costs
- * customer trust that does not come back.
+ * NOT YET PROVEN: that the CRM signs custom-action calls at all. Its Webhook
+ * Integration Guide documents the signature header for webhooks; the Custom Actions
+ * guide documents the body and "Headers: add required header data" and says
+ * nothing about a signature. The first test run of a placed step settles it —
+ * a 401 "unsigned" in the logs means it does not.
  *
- * TO FINISH THIS: save a shell in the portal, read the revealed contract, set
- * CRM_ACTION_SECRET, and replace verifySignature() below with the real scheme.
- * The rest of the route — routing, billing gate, execution, receipts — is done
- * and tested.
+ * An unauthenticated, internet-facing endpoint that writes to customer CRM
+ * accounts is the mistake this repo has already shipped once
+ * (/api/admin/linkedin-queue). A 401 costs a workflow branch; an open write
+ * endpoint costs customer trust that does not come back.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -51,79 +54,21 @@ function admin() {
 }
 
 /**
- * Placeholder for the platform's real scheme.
+ * What the CRM actually POSTs when a workflow reaches a marketplace action —
+ * the shape in its Custom Actions guide ("Action Execution → Sample Payload"):
  *
- * Written as an HMAC over the raw body because that is the common shape and the
- * surrounding code should not change when the real contract lands — only this
- * function should. Constant-time compared, because a fast string compare on a
- * signature is a timing oracle.
+ *   { data:   { <field reference key>: value, … },
+ *     extras: { locationId, contactId, workflowId },
+ *     meta:   { key: <the action's key>, version } }
+ *
+ * There is no top-level locationId and no companyId anywhere. This route used
+ * to read both from the top level, so every genuine call — signed or not —
+ * would have answered 400 "Missing location or company."
  */
-/**
- * Verify the CRM's signature — PUBLIC KEY, NOT A SHARED SECRET.
- *
- * The previous version here computed an HMAC-SHA256 over the body using a
- * `CRM_ACTION_SECRET` that does not exist and never did. Because the variable
- * was unset, every genuine workflow action was refused with a 503 that read as
- * "not finished being set up" — and the plan was to capture the contract from a
- * live request. The contract was published the whole time: the platform signs
- * the body with ITS private key and publishes the public key.
- *
- *   X-GHL-Signature  → Ed25519   (current; note crypto.verify takes null here)
- *   X-WH-Signature   → RSA-SHA256 (legacy, retired 2026-09-01)
- *
- * Both are base64 over the RAW body. A literal 'N/A' means the request was not
- * signed at all and is refused.
- *
- * Keys are inlined rather than env-configured on purpose: they are public, they
- * are the platform's, and an env var is one more thing that can be
- * double-wrapped on Vercel and silently break every verification.
- */
-const GHL_ED25519_PEM = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAi2HR1srL4o18O8BRa7gVJY7G7bupbN3H9AwJrHCDiOg=
------END PUBLIC KEY-----`
-
-function verifySignature(req: NextRequest, rawBody: string): { ok: boolean; why?: string } {
-  const ed = req.headers.get('x-ghl-signature')
-  const legacy = req.headers.get('x-wh-signature')
-
-  if ((!ed || ed === 'N/A') && (!legacy || legacy === 'N/A')) {
-    return { ok: false, why: 'unsigned' }
-  }
-
-  if (ed && ed !== 'N/A') {
-    try {
-      const ok = crypto.verify(
-        null,
-        Buffer.from(rawBody, 'utf8'),
-        GHL_ED25519_PEM,
-        Buffer.from(ed, 'base64'),
-      )
-      if (ok) return { ok: true }
-    } catch {
-      // Fall through to the legacy header rather than refusing outright —
-      // during the transition a request may carry both.
-    }
-  }
-
-  const rsaPem = process.env.CRM_WEBHOOK_RSA_PUBLIC_KEY || ''
-  if (legacy && legacy !== 'N/A' && rsaPem) {
-    try {
-      const v = crypto.createVerify('SHA256')
-      v.update(rawBody)
-      if (v.verify(rsaPem, legacy, 'base64')) return { ok: true }
-    } catch { /* fall through to a clean refusal */ }
-  }
-
-  return { ok: false, why: 'bad-signature' }
-}
-
-
 interface ActionPayload {
-  locationId?: string
-  contactId?: string
-  workflowId?: string
-  companyId?: string
-  config?: Record<string, unknown>
+  data?: Record<string, unknown>
+  extras?: { locationId?: string; contactId?: string; workflowId?: string }
+  meta?: { key?: string; version?: string }
 }
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ actionKey: string }> }) {
@@ -133,42 +78,22 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ actionKey:
     return NextResponse.json({ success: false, error: 'Unknown action.' }, { status: 404 })
   }
 
-  const rawBody = await req.text()
-  const sig = verifySignature(req, rawBody)
+  // Byte-exact: the signature is over the bytes that arrived, not over a
+  // re-decoded string.
+  const rawBytes = Buffer.from(await req.arrayBuffer())
+  const sig = verifyCrmRequest(req.headers, rawBytes)
   if (!sig.ok) {
-    /**
-     * CAPTURE THE CONTRACT ON THE FIRST REAL CALL.
-     *
-     * verifySignature expects an HMAC of the raw body under a shared secret,
-     * but nobody has ever seen a genuine request from the platform — the secret
-     * has never been set, so every call has been refused before reaching this
-     * point and the assumption has never been tested. Guessing the scheme from
-     * memory is how an app ships a verifier that rejects every real request.
-     *
-     * So a refused call now says what actually arrived: which headers, how long
-     * the signature-shaped ones are, and how big the body was. That is enough to
-     * identify the scheme without printing a single secret — names and lengths
-     * only, never values, because the signature and the payload both belong to
-     * the agency, not to our logs.
-     */
-    const names = [...req.headers.keys()].sort().join(',')
-    const sigHeaders = [...req.headers.entries()]
-      .filter(([k]) => /sign|hmac|hub|hash|token|auth/i.test(k))
-      .map(([k, v]) => `${k}:len=${v.length}${v.startsWith('sha256=') ? ':sha256-prefixed' : ''}`)
-      .join(' ')
+    // Names and lengths only, never values — the signature and the payload
+    // both belong to the agency, not to our logs.
     console.error(
-      `[crm/action] refused ${actionKey} (${sig.why}) | bodyBytes=${rawBody.length} | ` +
-      `sigHeaders=[${sigHeaders || 'none'}] | allHeaders=[${names}]`,
+      `[crm/action] refused ${actionKey} (${sig.reason}: ${sig.detail}) | ${describeRefusal(req.headers, rawBytes.length)}`,
     )
-
-    if (sig.why === 'unconfigured') {
-      return NextResponse.json(
-        { success: false, error: 'This action is not finished being set up.' },
-        { status: 503 },
-      )
-    }
-    return NextResponse.json({ success: false, error: 'Could not verify this request.' }, { status: 401 })
+    return NextResponse.json(
+      { success: false, error: 'Could not verify this request came from the CRM.', reason: sig.reason },
+      { status: 401 },
+    )
   }
+  const rawBody = rawBytes.toString('utf8')
 
   let payload: ActionPayload
   try {
@@ -177,12 +102,50 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ actionKey:
     return NextResponse.json({ success: false, error: 'Could not read the request.' }, { status: 400 })
   }
 
-  const { locationId, contactId, companyId } = payload
-  if (!locationId || !companyId) {
-    return NextResponse.json({ success: false, error: 'Missing location or company.' }, { status: 400 })
+  // THE SIGNATURE COVERS THE BODY, NOT THE URL. Without this check, a signed
+  // body captured for one action (say oncore_ai_draft) could be POSTed to
+  // another path (oncore_member_link) and still verify — and that one answers
+  // with a bearer portal link for the contact. meta.key is inside the signed
+  // body and is the key the portal shell was registered under (lib/crm/actions
+  // registers each shell against the same key this path uses).
+  if (payload?.meta?.key !== actionKey) {
+    console.error(`[crm/action] refused ${actionKey}: signed body is for action '${String(payload?.meta?.key ?? '(none)')}'`)
+    return NextResponse.json(
+      { success: false, error: 'This request was signed for a different action.', reason: 'wrong-action' },
+      { status: 401 },
+    )
+  }
+  console.log(`[crm-signature] verified crm/action ${actionKey} key=${sig.keyId}`)
+
+  const locationId = typeof payload.extras?.locationId === 'string' ? payload.extras.locationId : ''
+  const contactId = typeof payload.extras?.contactId === 'string' ? payload.extras.contactId : undefined
+  if (!locationId) {
+    return NextResponse.json({ success: false, error: 'Missing location.' }, { status: 400 })
   }
 
   const sb = admin()
+
+  // THE COMPANY COMES FROM OUR RECORDS, NEVER FROM THE BODY. The CRM does not
+  // send one, and a body-supplied companyId would let one agency's location
+  // spend another agency's switched-on action and billing. The location must
+  // be an ACTIVE install of one of our apps; that row says whose it is.
+  const { data: installs, error: installErr } = await sb
+    .from('crm_installations')
+    .select('company_id')
+    .eq('location_id', locationId)
+    .eq('status', 'active')
+    .in('app_id', [...ourCrmAppIds()])
+  const companies = [...new Set((installs ?? []).map((r) => r.company_id).filter((c): c is string => !!c))]
+  if (installErr || companies.length !== 1) {
+    if (installErr) console.error(`[crm/action] install lookup failed for ${locationId}: ${installErr.message}`)
+    else if (companies.length > 1) console.error(`[crm/action] ${locationId} has active installs under ${companies.length} companies — refusing to guess`)
+    return NextResponse.json({
+      success: false,
+      result: 'requires_setup',
+      message: `${action.name} needs 0nCORE installed on this sub-account.`,
+    })
+  }
+  const companyId = companies[0]
 
   // The agency must have switched this action on. A shell placed in a workflow
   // is the agency's intent to USE it; the toggle is their intent to PAY for it
@@ -241,8 +204,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ actionKey:
     .select('id')
     .single()
 
-  const cfg2 = (payload.config ?? {}) as Record<string, string>
-  const contact = payload.contactId
+  // The step's field values, keyed by each field's reference key. Flattened to
+  // strings: a Numerical field arrives as a number, and `.trim()` on it would
+  // throw in the middle of a customer's workflow.
+  const data = payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data) ? payload.data : {}
+  const cfg2: Record<string, string> = Object.fromEntries(
+    Object.entries(data).map(([k, v]) => [k, typeof v === 'string' ? v : v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)]),
+  )
+  const contact = contactId
 
   /**
    * The AI actions answer directly; everything else goes through the burst

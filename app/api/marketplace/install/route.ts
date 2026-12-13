@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import crypto from 'crypto'
+import { verifyCrmRequest, describeRefusal } from '@/lib/crm/webhook-signature'
 
 /**
  * CRM Marketplace Install Endpoint
@@ -7,27 +7,30 @@ import crypto from 'crypto'
  * When an agency installs 0nCore from the marketplace, CRM sends
  * a POST to this endpoint with the installation details.
  * We verify the signature, store the tokens, and redirect to onboarding.
+ *
+ * VERIFICATION: the CRM's own scheme — Ed25519 over the raw body in
+ * the signature header (CRM_SIGNATURE_HEADER), checked against the CRM's published public keys in
+ * lib/crm/webhook-signature.ts (the one key list; both keys accepted across
+ * the 2026-12-21 rotation).
+ *
+ * This used to compute an HMAC-SHA256 under CRM_MARKETPLACE_SHARED_SECRET and
+ * compare it to that header — a scheme the CRM does not use. With the secret
+ * set, every genuine event was refused; with it unset ("skip in dev"), every
+ * request was accepted unverified, in production too.
  */
 
-const SHARED_SECRET = process.env.CRM_MARKETPLACE_SHARED_SECRET || ''
-
-function verifySignature(body: string, signature: string): boolean {
-  if (!SHARED_SECRET) return true // Skip in dev
-  const expected = crypto
-    .createHmac('sha256', SHARED_SECRET)
-    .update(body)
-    .digest('hex')
-  return expected === signature
-}
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
 
 export async function POST(req: NextRequest) {
-  const body = await req.text()
-  const signature = req.headers.get('x-ghl-signature') || ''
+  const rawBytes = Buffer.from(await req.arrayBuffer())
 
-  // Verify webhook signature
-  if (SHARED_SECRET && !verifySignature(body, signature)) {
-    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+  const sig = verifyCrmRequest(req.headers, rawBytes)
+  if (!sig.ok) {
+    console.error(`[marketplace/install] refused (${sig.reason}: ${sig.detail}) | ${describeRefusal(req.headers, rawBytes.length)}`)
+    return NextResponse.json({ error: 'Invalid signature', reason: sig.reason }, { status: 401 })
   }
+  const body = rawBytes.toString('utf8')
 
   try {
     const data = JSON.parse(body)
@@ -41,6 +44,7 @@ export async function POST(req: NextRequest) {
       userId,
     } = data
 
+    console.log(`[crm-signature] verified marketplace/install ${type} app=${appId} key=${sig.keyId}`)
     console.log(`[marketplace] ${type}: company=${companyId} location=${locationId}`)
 
     if (type === 'INSTALL') {

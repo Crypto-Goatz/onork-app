@@ -19,6 +19,7 @@
     "test:e2e:cleanup": "tsx tests/e2e/cleanup.ts",
     "test:jwt": "tsx scripts/test/app-jwt.test.ts",
     "test:cro9": "tsx scripts/test/cro9-classify.test.ts",
+    "test:crm-webhook": "NODE_ENV=test tsx scripts/test/crm-webhook-signature.test.ts",
     "lastmod": "node scripts/gen-content-lastmod.mjs",
     "test:acceptance-targets": "tsx scripts/test/acceptance-targets.test.ts"
   },

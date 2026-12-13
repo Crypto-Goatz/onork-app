@@ -68,6 +68,20 @@ jobs:
             npm)  npm ci --legacy-peer-deps --no-audit --no-fund ;;
           esac
 
+      # The CRM webhook signature suite (scripts/test/crm-webhook-signature.test.ts):
+      # the one published key list, and each receiver's wiring against a fake
+      # database on 127.0.0.1 — signed events accepted, forged / replayed /
+      # foreign-app / wrong-action ones refused. A build that would refuse every
+      # genuine CRM event, or act on a forged one, must not ship.
+      # CRM_KEY_RETIREMENT_GUARD=warn: the dated "delete the retiring key"
+      # reminder becomes a ::warning:: here instead of a failure. A calendar
+      # date must never block an unrelated deploy — that is an outage with a
+      # delay fuse. Run locally (npm run test:crm-webhook) it fails as meant.
+      - name: CRM webhook signature tests
+        env:
+          CRM_KEY_RETIREMENT_GUARD: warn
+        run: npm run test:crm-webhook
+
       - name: Build with Vercel CLI
         # 2026-11-14: `next build`'s TypeScript pass hit Node's default ~2 GB heap ("Ineffective mark-compacts near heap limit")
         # and every push since failed. Same limit the deploy step below already sets.
