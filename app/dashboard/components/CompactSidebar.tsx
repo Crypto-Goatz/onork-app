@@ -71,7 +71,6 @@ const navGroups: NavGroup[] = [
         ),
         children: [
           { name: 'Board View', href: '/dashboard/pipeline' },
-          { name: 'List View', href: '/dashboard/pipeline/list' },
         ],
       },
       {
