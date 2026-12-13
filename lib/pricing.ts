@@ -84,7 +84,7 @@ export const TIERS: Tier[] = [
     price: '$97',
     priceCents: 9700,
     cadence: '/ month',
-    tagline: 'The full 0nCore stack. Everything we ship lives here.',
+    tagline: 'The full 0nCore stack. AI-built client apps are on Enterprise.',
     ctaLabel: 'Get Pro',
     ctaHref: '/checkout?plan=pro',
     highlight: true,
@@ -120,7 +120,7 @@ export const TIERS: Tier[] = [
       'White-label dashboard — your brand on /dashboard',
       '10 sub-accounts with full client isolation',
       'SaaS Factory — spin up a SaaS per client in one shot',
-      'App Factory + Website Factory',
+      'Website Factory',
       'Bulk snapshot deploy across sub-accounts',
       'Client course management + revenue share',
       'Dedicated Slack channel + onboarding call',
@@ -142,6 +142,10 @@ export const TIERS: Tier[] = [
     ctaHref: '/checkout?plan=enterprise',
     features: [
       'Everything in Agency, plus —',
+      // AI-BUILT CLIENT APPS ARE ENTERPRISE ONLY (Mike 2026-12-13). The check itself lives in 0n3 (client-apps.js): the CRM
+      // SaaS subscription on this plan, joined on email. lib/client-apps.ts asks it; nothing here grants it.
+      'AI-built client apps — describe an app, 0n3 builds it in your CRM (Enterprise only)',
+      'App Factory',
       'Unlimited sub-accounts',
       'Custom MCP servers + private registry',
       'SSO / SAML',

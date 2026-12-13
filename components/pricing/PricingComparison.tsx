@@ -41,7 +41,8 @@ const GROUPS: Group[] = [
     rows: [
       { feat: 'Course Builder', cells: [false, false, true, true, true] },
       { feat: 'Lead Magnet Loop', cells: [false, false, true, true, true] },
-      { feat: 'App Factory + Website Factory', cells: [false, false, false, true, true] },
+      { feat: 'AI-built client apps (Client Apps) + App Factory', cells: [false, false, false, false, true] },
+      { feat: 'Website Factory', cells: [false, false, false, true, true] },
       { feat: 'SaaS Factory', cells: [false, false, false, true, true] },
     ],
   },

@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     '1,598 tools across 106 services. Visual automation builder. AI agent crews. Course builder. Lead magnet loop. From $0 to enterprise — pick your tier.',
   openGraph: {
     title: '0nCore Pricing — Every capability, one platform',
-    description: 'From $0 to enterprise. The full 0nMCP v4.10 stack — UCP, Marketplace, Course Builder, App Builder, Website Builder, SaaS Factory, and the Agentic Automation Generator.',
+    description: 'From $0 to enterprise. The full 0nMCP v4.10 stack — UCP, Marketplace, Course Builder, Website Builder, SaaS Factory and the Agentic Automation Generator. AI-built client apps on Enterprise.',
     url: `${SITE}/pricing`,
   },
   alternates: { canonical: `${SITE}/pricing` },
@@ -60,7 +60,7 @@ const PILLARS = [
   {
     icon: Rocket,
     title: '9 capability families',
-    desc: 'UCP, Marketplace, Course Builder, Lead Magnet Loop, Automation, App Factory, SaaS Factory, Website Factory, Agentic Generator.',
+    desc: 'UCP, Marketplace, Course Builder, Lead Magnet Loop, Automation, App Factory (Enterprise), SaaS Factory, Website Factory, Agentic Generator.',
     color: '#00d4ff',
   },
   {
@@ -484,8 +484,8 @@ export default function PricingPage() {
               </span>
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-sm text-white/65 sm:text-base">
-              The full v4.10 stack is live — UCP, Marketplace, Course Builder, App Builder,
-              Website Builder, SaaS Factory, and the Agentic Automation Generator.
+              The full v4.10 stack is live — UCP, Marketplace, Course Builder, Website Builder,
+              SaaS Factory and the Agentic Automation Generator. AI-built client apps come with Enterprise.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               <Link

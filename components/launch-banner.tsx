@@ -65,7 +65,7 @@ export function LaunchBanner({ initiallyDismissed = false }: { initiallyDismisse
           <span className="text-zinc-300">
             <span className="font-semibold text-white">0nCore is live.</span>{' '}
             <span className="text-zinc-400">
-              v4.10 ships UCP, Marketplace, Course Builder, Lead Magnet Loop, App Builder, Website Builder, SaaS Factory & the Agentic Automation Generator.
+              v4.10 ships UCP, Marketplace, Course Builder, Lead Magnet Loop, Website Builder, SaaS Factory & the Agentic Automation Generator. AI-built client apps on Enterprise.
             </span>
           </span>
         </div>

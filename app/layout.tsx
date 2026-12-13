@@ -59,7 +59,7 @@ export const metadata: Metadata = {
     default: `0nCore — AI That Runs Your Business${CAP_TITLE}`,
     template: "%s · 0nCore",
   },
-  description: `${capSentence("The AI-powered CRM")} Automations, voice AI, course generator, app builder, website builder, SaaS factory — all from one dashboard. Built on 0nMCP. Live now.`,
+  description: `${capSentence("The AI-powered CRM")} Automations, voice AI, course generator, website builder, SaaS factory — all from one dashboard, with AI-built client apps on Enterprise. Built on 0nMCP. Live now.`,
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: '32x32' },
