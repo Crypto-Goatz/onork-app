@@ -233,8 +233,10 @@ export async function POST(
     succeeded,
     failed,
     duration: totalDuration,
-    results,
-    flow: flowEnrollment,
+    // Step outputs (CRM records, AI text) stay server-side: whoever can reach
+    // this URL is not necessarily the automation's owner (2026-12-13).
+    results: results.map((r: { status?: unknown; step?: unknown; tool?: unknown }) => ({ step: r.step, tool: r.tool, status: r.status })),
+    flow: flowEnrollment ? { enrolled: true } : null,
   })
 }
 

@@ -2315,8 +2315,8 @@
    "why": "Verified session (canUseLocation for named location) OR x-webhook-secret (=== compare) OR x-crm-pit equal to a house PIT. Probed: no auth -> 401."
   },
   "app/api/workflows/blog-to-social/status/route.ts": {
-   "access": "public",
-   "why": "No auth; returns any workflow_executions row (input incl. trigger_data, steps, result) by UUID. Probed: made-up id -> 404 (no auth gate)."
+   "access": "user",
+   "why": "2026-12-13: verified caller; the caller's own executions only"
   },
   "app/api/workflows/route.ts": {
    "access": "user",

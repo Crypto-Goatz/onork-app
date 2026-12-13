@@ -83,7 +83,6 @@ export async function GET(req: NextRequest) {
         type: 'oauth',
         location_id: crmInstall.location_id,
         access_token: crmInstall.access_token,
-        refresh_token: crmInstall.refresh_token,
       },
       status: crmInstall.status,
     })
