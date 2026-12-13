@@ -37,6 +37,12 @@ export async function GET(req: NextRequest) {
   if (!challengeCode) {
     return NextResponse.json({ error: 'challengeCode required' }, { status: 400 })
   }
+  // LinkedIn's challengeCode is a UUID. The response is HMAC(clientSecret, code) —
+  // the same key and algorithm as X-LI-Signature on event POSTs — so answering for
+  // any other string would sign arbitrary text. Only a UUID is answered.
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(challengeCode)) {
+    return NextResponse.json({ error: 'challengeCode must be a UUID' }, { status: 400 })
+  }
 
   const clientSecret = getClientSecret()
   if (!clientSecret) {

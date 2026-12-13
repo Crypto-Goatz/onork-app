@@ -10,7 +10,6 @@
    "getAuthedUser",
    "getCurrentUser",
    "withAuth",
-   "authenticate",
    "verifyBearerToken",
    "verifySkillToken",
    "resolveUser",
@@ -61,7 +60,6 @@
    "verify[A-Za-z]*Signature",
    "constructEvent",
    "timingSafeEqual",
-   "createHmac",
    "ed25519",
    "Ed25519",
    "crypto\\.subtle\\.verify",
@@ -92,8 +90,6 @@
    "x-0n3-internal",
    "verifyServiceToken",
    "requireServiceToken",
-   "API_KEY",
-   "apiKey",
    "verifyApiKey",
    "headerSecretMatches\\(",
    "safeEqual\\(",
@@ -102,6 +98,14 @@
   ]
  },
  "routes": {
+  "app/.well-known/mcp.json/route.ts": {
+   "access": "public",
+   "why": "MCP discovery document: server name, endpoint URL and auth scheme only — no account data, nothing executed"
+  },
+  "app/.well-known/ucp/route.ts": {
+   "access": "public",
+   "why": "static store discovery document (catalogue name, description, links); force-static, reads nothing per caller"
+  },
   "app/api/0nmcp/execute/route.ts": {
    "access": "admin",
    "why": "verifyAdmin (verified session + profiles.is_admin). ONMCP_URL unset in prod so it proxies to localhost and fails."
@@ -111,12 +115,18 @@
    "why": "No auth. Each hit makes live calls to Supabase, CRM (house PIT) and Groq; returns per-service booleans + version."
   },
   "app/api/0nmcp/mcp/route.ts": {
-   "access": "service-token",
-   "why": "Bearer 0n_ token (profiles token or access_tokens hash). initialize/tools/list for any token; tools/call gated by profiles.is_admin."
+   "access": "user",
+   "why": "Bearer 0n_ token (validateProfileToken or access_tokens hash) on every request; tools/call additionally requires profiles.is_admin (house credentials). 2026-12-13: relabelled service-token -> user to match the check the handler makes"
   },
   "app/api/0nmcp/workflows/route.ts": {
    "access": "user",
-   "why": "GET any verified session (lists 0nMCP workflows); POST verifyAdmin."
+   "why": "GET any verified session (lists 0nMCP workflows); POST verifyAdmin.",
+   "methods": {
+    "POST": {
+     "access": "admin",
+     "why": "runs a 0nMCP workflow on house credentials: verifyAdmin() only"
+    }
+   }
   },
   "app/api/access-request/route.ts": {
    "access": "public",
@@ -812,7 +822,13 @@
   },
   "app/api/crm/locations/route.ts": {
    "access": "admin",
-   "why": "GET verifyAdmin (profiles.is_admin, service read); POST canUseLocation then writes own user_metadata"
+   "why": "GET verifyAdmin (profiles.is_admin, service read); POST canUseLocation then writes own user_metadata",
+   "methods": {
+    "POST": {
+     "access": "user",
+     "why": "verified session, and canUseLocation(user, locationId) before writing the caller's own user_metadata"
+    }
+   }
   },
   "app/api/crm/my-locations/route.ts": {
    "access": "user",
@@ -1400,7 +1416,13 @@
   },
   "app/api/hub/usage/route.ts": {
    "access": "admin",
-   "why": "GET isOwner(); POST Bearer USAGE_REPORT_KEY (503 if unset; length-checked compare)."
+   "why": "GET isOwner(); POST Bearer USAGE_REPORT_KEY (503 if unset; length-checked compare).",
+   "methods": {
+    "POST": {
+     "access": "service-token",
+     "why": "files a usage report: Bearer USAGE_REPORT_KEY, constant-time compare, 503 when unset"
+    }
+   }
   },
   "app/api/hub/verify/route.ts": {
    "access": "user",
@@ -1444,7 +1466,13 @@
   },
   "app/api/jaxx/ghl/route.ts": {
    "access": "user",
-   "why": "2026-12-13: verified caller; context only from the caller token"
+   "why": "2026-12-13: verified caller; context only from the caller token",
+   "methods": {
+    "GET": {
+     "access": "public",
+     "why": "static self-description (name, method, body shape) for tool discovery; runs nothing and reads no data"
+    }
+   }
   },
   "app/api/kb/route.ts": {
    "access": "user",
@@ -1468,7 +1496,7 @@
   },
   "app/api/landing-pages/themes/route.ts": {
    "access": "public",
-   "why": "Static theme list."
+   "why": "the built-in landing page theme catalogue (names and colours from code); no user data"
   },
   "app/api/lead-engine/capture/route.ts": {
    "access": "service-token",
@@ -1628,11 +1656,17 @@
   },
   "app/api/mcp/presets/route.ts": {
    "access": "public",
-   "why": "static presets"
+   "why": "the built-in MCP server preset list compiled into the app (names, commands, docs links); no user data"
   },
   "app/api/mcp/route.ts": {
    "access": "user",
-   "why": "JSON-RPC; initialize/tools/list public; tools/call needs a 0n_ token or MCP_PUBLIC_KEY (probe: no-auth sxo_scan refused); token scopes never enforced; sxo_scan/stack_scan fetch any URL | 2026-12-13: relabelled service-token -> user to match the check the file makes"
+   "why": "JSON-RPC; initialize/tools/list public; tools/call needs a 0n_ token or MCP_PUBLIC_KEY (probe: no-auth sxo_scan refused); token scopes never enforced; sxo_scan/stack_scan fetch any URL | 2026-12-13: relabelled service-token -> user to match the check the file makes",
+   "methods": {
+    "GET": {
+     "access": "public",
+     "why": "MCP endpoint self-description: server info, protocol version and tool counts; runs no tool"
+    }
+   }
   },
   "app/api/mcp/servers/[id]/route.ts": {
    "access": "admin",
@@ -2240,7 +2274,13 @@
   },
   "app/api/webhooks/linkedin/route.ts": {
    "access": "signed-webhook",
-   "why": "2026-12-13: GET is the LinkedIn challenge; POST requires X-LI-Signature"
+   "why": "2026-12-13: GET is the LinkedIn challenge; POST requires X-LI-Signature",
+   "methods": {
+    "GET": {
+     "access": "public",
+     "why": "LinkedIn validation handshake: answers HMAC(clientSecret, challengeCode) for a UUID challengeCode only, so it cannot sign an event body"
+    }
+   }
   },
   "app/api/webhooks/marketplace/[installation_id]/route.ts": {
    "access": "public",
@@ -2260,7 +2300,13 @@
   },
   "app/api/webhooks/whatsapp/route.ts": {
    "access": "signed-webhook",
-   "why": "2026-12-13: GET is the Meta hub verify handshake; POST requires X-Hub-Signature-256; fails closed"
+   "why": "2026-12-13: GET is the Meta hub verify handshake; POST requires X-Hub-Signature-256; fails closed",
+   "methods": {
+    "GET": {
+     "access": "public",
+     "why": "Meta hub.verify handshake: echoes hub.challenge only when hub.verify_token matches; reads and writes nothing"
+    }
+   }
   },
   "app/api/webhooks/wordpress/route.ts": {
    "access": "user",
@@ -2325,6 +2371,22 @@
   "app/api/workspace/claim/route.ts": {
    "access": "user",
    "why": "Verified session (comment 'cookie-only, no getUser' is stale: verify-session wrapper calls getUser); provisionSubLocation gated by crmAccountIncluded (crm_ plan_status or admin). Not probed (provisioning path)."
+  },
+  "app/auth/callback/route.ts": {
+   "access": "public",
+   "why": "sign-in return leg: the auth server itself verifies the code / token_hash (exchangeCodeForSession, verifyOtp); ?next is same-origin paths only"
+  },
+  "app/og-image.png/route.tsx": {
+   "access": "public",
+   "why": "renders the site's static social share image; takes no input and reads no data"
+  },
+  "app/p/[slug]/route.ts": {
+   "access": "public",
+   "why": "serves a generated prospect preview page by its unguessable slug, noindex; the HTML is what was reviewed and sent to that prospect"
+  },
+  "app/widgets/[key]/embed.js/route.ts": {
+   "access": "public",
+   "why": "the embed script on clients' public websites: returns only the agency's own public widget copy and colours for a placement; never a token or contact"
   }
  }
 }

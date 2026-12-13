@@ -28,6 +28,7 @@
  * actually answer the model/token questions, so a breakdown over 3 of 400 rows
  * cannot masquerade as a breakdown over all of them.
  */
+import { timingSafeEqual } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { isOwner } from '@/lib/owner'
 import { createServiceClient } from '@/lib/connect/service-client'
@@ -174,8 +175,8 @@ export async function POST(req: NextRequest) {
   }
 
   const presented = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')
-  // Length check first so the comparison below cannot be used as a length oracle.
-  if (presented.length !== expected.length || presented !== expected) {
+  // Length check first (timingSafeEqual needs equal lengths), then a constant-time compare.
+  if (presented.length !== expected.length || !timingSafeEqual(Buffer.from(presented), Buffer.from(expected))) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
   }
 
