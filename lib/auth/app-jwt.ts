@@ -57,6 +57,14 @@ export interface AppClaims {
   role?: string
   activeLocationId?: string
   email?: string
+  /**
+   * The CRM user's type from the SSO context: 'agency' or 'location'
+   * (2026-12-13). A LOCATION user is a client's own staff inside one
+   * sub-account; their companyId is still the agency's, so companyId alone
+   * must never grant agency-wide reads or writes. Tokens minted by our own
+   * install/standalone flows carry no type and are agency-side.
+   */
+  type?: 'agency' | 'location'
 }
 
 interface Signed extends AppClaims {
@@ -134,4 +142,31 @@ export function verifyAppJwt(token: string | null | undefined): VerifyResult {
 export function bearer(req: { headers: { get(name: string): string | null } }): string | null {
   const h = req.headers.get('authorization') || ''
   return h.startsWith('Bearer ') ? h.slice(7) : null
+}
+
+/** A client's own staff inside one sub-account (not the agency). */
+export function isLocationUser(claims: Pick<AppClaims, 'type'> | null | undefined): boolean {
+  return claims?.type === 'location'
+}
+
+/**
+ * Agency-side and not a restricted agency "user" role: may change agency-wide
+ * settings, keys and billing. A missing role (install / standalone tokens) is
+ * the installer, who is an agency admin by definition.
+ */
+export function isAgencyAdmin(claims: Pick<AppClaims, 'type' | 'role'> | null | undefined): boolean {
+  if (!claims || isLocationUser(claims)) return false
+  const role = String(claims.role || '').toLowerCase()
+  return role !== 'user'
+}
+
+/** The 403 an agency-scope route answers a sub-account user. */
+export function agencyOnlyBody() {
+  return { error: 'This is available to the agency account only.' }
+}
+
+/** The house agency's own admin (internal tooling: env audits, prospect lists). */
+export function isHouseAgencyAdmin(claims: Pick<AppClaims, 'type' | 'role' | 'companyId'> | null | undefined): boolean {
+  const house = (process.env.CRM_COMPANY_ID || '').trim()
+  return !!house && !!claims && claims.companyId === house && isAgencyAdmin(claims)
 }

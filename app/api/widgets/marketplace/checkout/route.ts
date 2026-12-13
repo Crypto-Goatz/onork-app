@@ -1,3 +1,4 @@
+import { canUseLocation } from '@/lib/crm/owned-locations'
 /**
  * POST /api/widgets/marketplace/checkout
  *
@@ -55,21 +56,12 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  if (!actorUserId && body.locationId) {
-    const { data: profile } = await admin()
-      .from('profiles')
-      .select('id, email')
-      .eq('crm_location_id', body.locationId)
-      .maybeSingle()
-    if (profile) {
-      actorUserId = profile.id
-      actorEmail = (profile as { email?: string }).email ?? null
-    }
-  }
+  // A locationId is not an identity: anyone can read one off a customer's
+  // page. The buyer is a 0n token or a signed-in session, nothing else (2026-12-13).
 
   if (!actorUserId) {
     return NextResponse.json(
-      { error: 'no actor — provide a 0n token, login, or a connected locationId' },
+      { error: 'Sign in to your 0n account to continue.' },
       { status: 401 }
     )
   }
@@ -104,6 +96,9 @@ export async function POST(req: NextRequest) {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://0ncore.com'
   const isSubscription = product.price_type === 'subscription' || product.price_type === 'recurring'
 
+  // The location a purchase is recorded against must be one the buyer may use.
+  const ownLocation = typeof body.locationId === 'string' && body.locationId && (await canUseLocation(actorUserId, body.locationId)) ? body.locationId : ''
+
   const session = await stripe.checkout.sessions.create({
     mode: isSubscription ? 'subscription' : 'payment',
     customer_email: actorEmail ?? undefined,
@@ -126,7 +121,7 @@ export async function POST(req: NextRequest) {
       product_id: product.id,
       product_slug: product.slug,
       buyer_id: actorUserId,
-      location_id: body.locationId ?? '',
+      location_id: ownLocation,
       source: 'widget_marketplace',
     },
     success_url: `${baseUrl}/dashboard/downloads?session_id={CHECKOUT_SESSION_ID}`,

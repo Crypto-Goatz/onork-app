@@ -117,11 +117,14 @@ export async function POST(req: Request) {
           .eq('stripe_session_id', session.id)
 
         const fulfillmentUrl = `${process.env.NEXT_PUBLIC_SITE_URL || 'https://0ncore.com'}/api/ucp/fulfillment`
-        fetch(fulfillmentUrl, {
+        await fetch(fulfillmentUrl, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-internal-secret': process.env.INTERNAL_DISPATCH_SECRET || '' },
           body: JSON.stringify({ stripe_session_id: session.id }),
         }).catch(err => console.error('[stripe/webhook] UCP fulfillment failed:', err.message))
+        // A UCP order is fulfilled above and nowhere else. Its metadata must not
+        // reach the wallet, plan or entitlement writes below (2026-12-13).
+        break
       }
 
       // ── THE ENTITLEMENT WRITE — runs for EVERY completed checkout ─────────
@@ -152,6 +155,14 @@ export async function POST(req: Request) {
       // Wallet top-up — credit the user's prepaid execution balance.
       if (session.metadata?.kind === 'wallet_topup') {
         const cents = parseInt(session.metadata?.cents || '0', 10)
+        // Credit what was PAID, never what the metadata claims (2026-12-13):
+        // the amount must equal the session total, in USD.
+        const paidCents = typeof session.amount_total === 'number' ? session.amount_total : -1
+        const usd = String(session.currency || '').toLowerCase() === 'usd'
+        if (cents > 0 && (!usd || paidCents !== cents)) {
+          console.error(`[stripe/webhook] wallet top-up refused: metadata ${cents} vs paid ${paidCents} ${session.currency} on ${session.id}`)
+          break
+        }
         if (cents > 0) {
           const { error: wErr } = await supabase.rpc('wallet_credit', {
             p_user: userId, p_cents: cents, p_kind: 'topup', p_desc: 'Stripe top-up', p_ref: session.id,

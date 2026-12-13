@@ -9,6 +9,8 @@
  * E-Commerce, Real Estate, Legal, SaaS, Education, Finance, Automation, AI
  */
 
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
@@ -44,6 +46,8 @@ const TOPICS = [
 ]
 
 export async function GET(req: NextRequest) {
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  if (!isCronRequest(req) && !(await verifyAdmin()).ok) return cronUnauthorized()
   // Verify cron secret or allow manual trigger
   const authHeader = req.headers.get('authorization')
   const cronSecret = process.env.CRON_SECRET

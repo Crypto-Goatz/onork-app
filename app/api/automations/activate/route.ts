@@ -12,6 +12,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
 import { toFlowSteps } from '@/lib/automations/to-flow-steps'
+import { callbackSecretFor } from '@/lib/automations/callback-secret'
 
 const CRM_API = 'https://services.leadconnectorhq.com'
 const CRM_VERSION = '2021-07-28'
@@ -26,7 +27,7 @@ async function provisionFlowCompanion(args: {
   locationId: string
   ownerEmail?: string | null
 }): Promise<{ flowSlug?: string; warnings: string[]; error?: string }> {
-  const callbackSecret = process.env.FLOW_CALLBACK_SECRET || process.env.INTERNAL_DISPATCH_SECRET || ''
+  const callbackSecret = callbackSecretFor(args.workflowId)
   // Canonical name agreed with the 0nFlow engine team: ONMCP_FLOW_API_TOKEN.
   // Older names kept as fallback so existing deploys don't break mid-rollout.
   const flowApiKey =

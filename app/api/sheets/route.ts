@@ -3,6 +3,7 @@
 // Uses GOOGLE_SA_KEY service account — sheet must be shared with the SA email
 
 import { NextRequest, NextResponse } from 'next/server'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { google } from 'googleapis'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 
@@ -26,6 +27,11 @@ export async function POST(req: NextRequest) {
   const { data: { session } } = await serverSupabase.auth.getSession()
   const user = session?.user ?? null
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // Uses the house Google / CRO credentials: admins only (2026-12-13).
+  {
+    const gate = await verifyAdmin()
+    if (!gate.ok) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
+  }
 
   const { action, spreadsheetId, range, values } = await req.json()
 

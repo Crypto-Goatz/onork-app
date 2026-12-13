@@ -9,6 +9,7 @@
  *   https://api.telegram.org/bot{TOKEN}/setWebhook?url=https://0ncore.com/api/webhooks/telegram
  */
 
+import { verifyTelegram, refused } from '@/lib/security/webhook-verify'
 import { NextRequest, NextResponse } from 'next/server'
 import { resolveChannelSession, authenticateChannel } from '@/lib/channel-adapter'
 import { createClient } from '@supabase/supabase-js'
@@ -37,6 +38,7 @@ async function sendTelegramMessage(chatId: string | number, text: string, replyT
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifyTelegram(req.headers)) return refused('telegram')
   try {
     const update = await req.json()
 

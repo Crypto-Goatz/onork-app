@@ -1,6 +1,8 @@
 // GET /api/cron/crm-changelog — Fetch CRM changelog RSS, detect new entries, notify Mike
 // Cron: daily at 9am ET → { "path": "/api/cron/crm-changelog", "schedule": "0 13 * * *" }
 
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
@@ -43,6 +45,8 @@ function parseRSS(xml: string): ChangelogEntry[] {
 }
 
 export async function GET(req: NextRequest) {
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  if (!isCronRequest(req) && !(await verifyAdmin()).ok) return cronUnauthorized()
   const authHeader = req.headers.get('authorization')
   if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

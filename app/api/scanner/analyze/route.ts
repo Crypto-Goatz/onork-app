@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { recommendForGaps } from '@/lib/scanner/recommend'
 import { validateToken } from '@/lib/0n-token'
+import { headerSecretMatches, limitByIp } from '@/lib/security/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -57,6 +58,11 @@ function computeGaps(by_category: AnalyzeBody['detected']) {
 }
 
 export async function POST(req: NextRequest) {
+  // Anonymous scans are allowed but capped per address (2026-12-13).
+  if (!headerSecretMatches(req, 'x-internal-secret', 'INTERNAL_DISPATCH_SECRET')) {
+    const limited = await limitByIp(req, 'scanner/analyze', 60, 3600)
+    if (limited) return limited
+  }
   let body: AnalyzeBody
   try {
     body = (await req.json()) as AnalyzeBody

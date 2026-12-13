@@ -7,6 +7,7 @@
  * Spec: https://learn.microsoft.com/en-us/linkedin/shared/api-guide/webhook-validation
  */
 
+import { verifyLinkedIn, refused } from '@/lib/security/webhook-verify'
 import { NextRequest, NextResponse } from 'next/server'
 import { createHmac } from 'crypto'
 import { createClient } from '@supabase/supabase-js'
@@ -71,6 +72,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const clientSecret = getClientSecret()
   const rawBody = await req.text()
+  // Signature required, not merely checked when present (2026-12-13).
+  if (!verifyLinkedIn(req.headers, rawBody)) return refused('linkedin')
 
   // Verify signature
   const signature = req.headers.get('x-li-signature')

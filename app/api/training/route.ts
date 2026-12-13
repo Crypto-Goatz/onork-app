@@ -1,3 +1,4 @@
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
@@ -11,6 +12,8 @@ function getAdmin() {
 }
 
 export async function GET(request: Request) {
+  // Internal inventory: admins only (2026-12-13).
+  if (!(await verifyAdmin()).ok) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
   const { searchParams } = new URL(request.url)
   const action = searchParams.get('action') || 'stats'
   const admin = getAdmin()
@@ -94,6 +97,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  // Internal inventory: admins only (2026-12-13).
+  if (!(await verifyAdmin()).ok) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
   const admin = getAdmin()
 
   let body: Record<string, unknown>

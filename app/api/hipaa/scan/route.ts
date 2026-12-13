@@ -4,6 +4,7 @@
  * PRIVATE: RocketOpp location only (6MSqx0trfxgLxeHBJE1k)
  */
 
+import { limitByIp, safeEqual, assertPublicUrl } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { runHIPAAScan, type HIPAAInput } from '@/lib/hipaa/scanner'
@@ -31,10 +32,13 @@ export async function POST(req: NextRequest) {
     let fullAccess = false
 
     if (isPublic) {
-      // Public lead-magnet mode — limited results returned below
+      // Public lead-magnet mode — limited results returned below, capped per
+      // address (2026-12-13).
+      const limited = await limitByIp(req, 'hipaa/scan', 5, 3600)
+      if (limited) return limited
       authenticated = true
       fullAccess = false
-    } else if (webhookKey && webhookKey === WEBHOOK_SECRET) {
+    } else if (webhookKey && safeEqual(webhookKey, WEBHOOK_SECRET)) {
       authenticated = true
       fullAccess = true
     } else if (authHeader.startsWith('Bearer ')) {
@@ -68,7 +72,16 @@ export async function POST(req: NextRequest) {
       entityType: body.entityType || 'unsure',
       employeeCount: body.employeeCount || '',
       primaryState: body.primaryState || '',
-      locationId: body.locationId,
+      // A public scan files into the house location, never one named in the body.
+      locationId: fullAccess ? body.locationId : undefined,
+    }
+
+    // The scanner fetches both URLs: public hosts only (2026-12-13).
+    try {
+      if (body.publicUrl) await assertPublicUrl(String(body.publicUrl))
+      if (body.dashboardUrl) await assertPublicUrl(String(body.dashboardUrl))
+    } catch {
+      return NextResponse.json({ error: 'Those addresses must be public websites.' }, { status: 400 })
     }
 
     // Validate required fields

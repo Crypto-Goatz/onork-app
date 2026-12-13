@@ -13,6 +13,8 @@
  * (supabase/migrations/20261212120000_blog_posts_topic_key.sql).
  */
 
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateAndStoreFeaturedImage } from '@/lib/blog/featured-image'
@@ -90,6 +92,8 @@ function slugify(text: string): string {
 }
 
 export async function GET(req: NextRequest) {
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  if (!isCronRequest(req) && !(await verifyAdmin()).ok) return cronUnauthorized()
   // Every call publishes a post, so a stray GET was a publish. Vercel's
   // scheduler sends CRON_SECRET as a bearer token; anything else is refused.
   // FAILS CLOSED: with no CRON_SECRET configured nobody may publish, rather

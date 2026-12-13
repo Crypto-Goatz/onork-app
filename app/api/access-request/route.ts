@@ -19,6 +19,7 @@
  * order mails already use in production — a proven route rather than a new one.
  */
 
+import { limitByIp } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
@@ -169,6 +170,11 @@ async function sendMail(
 }
 
 export async function POST(req: NextRequest) {
+  // Public form: capped per address (2026-12-13).
+  {
+    const limited = await limitByIp(req, 'access-request', 5, 3600)
+    if (limited) return limited
+  }
   let body: Record<string, unknown>
   try {
     body = await req.json()

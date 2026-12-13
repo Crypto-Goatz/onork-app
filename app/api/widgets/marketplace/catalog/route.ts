@@ -48,15 +48,8 @@ export async function GET(req: NextRequest) {
   const filterMode = req.nextUrl.searchParams.get('mode') // 'installed' = only installed
 
   // Resolve actor user id from 0n token, or from location's profile
-  let actorUserId: string | null = tokenCtx?.userId ?? null
-  if (!actorUserId && locationOverride) {
-    const { data: profile } = await sb
-      .from('profiles')
-      .select('id')
-      .eq('crm_location_id', locationOverride)
-      .maybeSingle()
-    actorUserId = profile?.id ?? null
-  }
+  // Only a 0n token identifies the viewer; a locationId in the URL does not (2026-12-13).
+  const actorUserId: string | null = tokenCtx?.userId ?? null
 
   // Pull both sources in parallel
   const [ucp, mkt] = await Promise.all([
@@ -155,7 +148,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     items: filtered,
-    actorUserId,
+    signedIn: Boolean(actorUserId),
     locationId: locationOverride,
   })
 }

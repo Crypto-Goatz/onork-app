@@ -5,6 +5,8 @@
  * to generate the weekly Groq snapshot.
  */
 
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { runAggregator } from '@/lib/market-intel/aggregator'
 import { runAnalyzer } from '@/lib/market-intel/analyzer'
@@ -21,6 +23,8 @@ function isAuthed(req: NextRequest): boolean {
 }
 
 export async function GET(req: NextRequest) {
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  if (!isCronRequest(req) && !(await verifyAdmin()).ok) return cronUnauthorized()
   if (!isAuthed(req)) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 })
   }

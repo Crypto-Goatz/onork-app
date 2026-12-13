@@ -34,9 +34,7 @@ function getAdmin() {
 
 async function requireAdmin(req: NextRequest) {
   // Allow CRON_SECRET bypass for ops use
-  const secret = process.env.CRON_SECRET || ''
-  const auth = req.headers.get('authorization') || ''
-  if (secret && auth === `Bearer ${secret}`) return { ok: true, asService: true }
+  // The cron secret is for scheduled jobs, not for resetting accounts (2026-12-13).
 
   try {
     const server = await createServerClient()

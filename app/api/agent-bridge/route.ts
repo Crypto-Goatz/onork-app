@@ -8,13 +8,15 @@
  *   - Internal calls (session cookie)
  */
 
+import { safeEqual } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { executeBridge, type BridgeRequest, type BridgeResult } from '@/lib/agent-bridge'
 import { canUseLocation } from '@/lib/crm/owned-locations'
 import { resolveUserLocation } from '@/lib/crm/user-location'
 
-const WEBHOOK_SECRET = process.env.CRM_WEBHOOK_SECRET || process.env.CRM_MARKETPLACE_SHARED_SECRET || ''
+// Its own secret only: the marketplace shared secret is a different credential (2026-12-13).
+const WEBHOOK_SECRET = process.env.CRM_WEBHOOK_SECRET || ''
 
 /**
  * The CRM keys that may drive this route by header. The same list
@@ -67,7 +69,7 @@ export async function POST(req: NextRequest) {
     if (webhookSecret) {
       // CRM Agent Studio webhook format
       // Fail CLOSED: with no secret configured, any header value used to pass.
-      if (!WEBHOOK_SECRET || webhookSecret !== WEBHOOK_SECRET) {
+      if (!WEBHOOK_SECRET || !safeEqual(webhookSecret, WEBHOOK_SECRET)) {
         return NextResponse.json({ error: 'Invalid webhook secret' }, { status: 401 })
       }
 

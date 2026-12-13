@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { verifyAppJwt, bearer, agencyOnlyBody, isLocationUser } from '@/lib/auth/app-jwt'
 import { listAgencyLocations } from '@/lib/crm/locations'
 import { crmGet } from '@/lib/crm'
 
@@ -33,6 +33,7 @@ interface Snapshot { name: string; id: string; contacts: number | null; workflow
 export async function POST(req: NextRequest) {
   const session = verifyAppJwt(bearer(req))
   if (!session.ok) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+  if (isLocationUser(session.claims)) return NextResponse.json(agencyOnlyBody(), { status: 403 })
 
   const body = await req.json().catch(() => ({}))
   const question = String(body?.question ?? '').trim()

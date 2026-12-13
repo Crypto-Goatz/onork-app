@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server'
+import { verifyCrmRequest, describeRefusal } from '@/lib/crm/webhook-signature'
+import { headerSecretMatches } from '@/lib/security/guards'
 
 /**
  * START-0n Workflow Action
@@ -13,7 +15,18 @@ import { NextResponse } from 'next/server'
  */
 
 export async function POST(req: Request) {
-  const body = await req.json()
+  // CRM-signed requests only (Ed25519 over the raw body), or our own START
+  // action forwarding with the internal secret (2026-12-13).
+  const rawBytes = Buffer.from(await req.arrayBuffer())
+  if (!headerSecretMatches(req, 'x-internal-secret', 'INTERNAL_DISPATCH_SECRET')) {
+    const sig = verifyCrmRequest(req.headers, rawBytes)
+    if (!sig.ok) {
+      console.error(`[workflow-action] refused (${sig.reason}) | ${describeRefusal(req.headers, rawBytes.length)}`)
+      return NextResponse.json({ success: false, error: 'Could not verify this request came from the CRM.' }, { status: 401 })
+    }
+  }
+  let body: any
+  try { body = JSON.parse(rawBytes.toString('utf8')) } catch { return NextResponse.json({ error: 'Body must be JSON.' }, { status: 400 }) }
 
   const { data = {}, extras = {}, meta = {} } = body
   const { locationId, contactId, workflowId } = extras
@@ -93,7 +106,7 @@ async function executeAction(input: {
         const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://0ncore.com'
         const execRes = await fetch(`${siteUrl}/api/workflow-action/execute`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-internal-secret': process.env.INTERNAL_DISPATCH_SECRET || '' },
           body: JSON.stringify({ data: input.data, extras: { locationId: input.locationId, contactId: input.contactId, workflowId: input.workflowId } }),
         })
         return await execRes.json()

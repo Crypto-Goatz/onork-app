@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { requestUser } from '@/lib/auth/request-user'
+import { limitByUser } from '@/lib/security/guards'
 
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY
 
@@ -9,16 +10,11 @@ const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY
  * This is the ONE exception to "Groq only" — Groq cannot do web search.
  */
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
-  const user = (await supabase.auth.getSession()).data.session?.user ?? null
-
-  // Allow bearer token from extension
-  if (!user) {
-    const auth = req.headers.get('authorization')
-    if (!auth?.startsWith('Bearer ')) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-  }
+  // A verified caller only (any Bearer value was accepted until 2026-12-13).
+  const caller = await requestUser(req)
+  if (!caller) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const limited = await limitByUser(caller.id, 'extension/linkedin', 60, 86400)
+  if (limited) return limited
 
   if (!ANTHROPIC_KEY) {
     return NextResponse.json({ error: 'Anthropic API not configured' }, { status: 500 })

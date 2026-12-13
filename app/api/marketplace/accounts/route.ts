@@ -1,6 +1,7 @@
 // @ts-nocheck
 import Stripe from 'stripe'
 import { createClient } from '@/lib/supabase/server'
+import { isOwnerEmail } from '@/lib/owner'
 
 function getStripe() {
   return new Stripe(process.env.STRIPE_SECRET_KEY || '')
@@ -11,6 +12,10 @@ export async function POST(req: Request) {
   const supabase = await createClient()
   const user = (await supabase.auth.getSession()).data.session?.user ?? null
   if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  // Stripe Connect selling is not open to customers yet: nothing in the app
+  // calls these routes, and each call creates platform-liable Stripe objects.
+  // Owner only until the vendor flow exists (2026-12-13).
+  if (!isOwnerEmail(user.email)) return Response.json({ error: 'Not found.' }, { status: 404 })
 
   const { business_name, email, country } = await req.json()
 
@@ -57,6 +62,10 @@ export async function GET(req: Request) {
   const supabase = await createClient()
   const user = (await supabase.auth.getSession()).data.session?.user ?? null
   if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  // Stripe Connect selling is not open to customers yet: nothing in the app
+  // calls these routes, and each call creates platform-liable Stripe objects.
+  // Owner only until the vendor flow exists (2026-12-13).
+  if (!isOwnerEmail(user.email)) return Response.json({ error: 'Not found.' }, { status: 404 })
 
   const { data: profile } = await supabase
     .from('profiles')

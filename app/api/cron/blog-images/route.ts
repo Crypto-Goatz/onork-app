@@ -7,6 +7,8 @@
  * (image gen is slow) and returns how many remain, so it can be looped.
  */
 
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateAndStoreFeaturedImage } from '@/lib/blog/featured-image'
@@ -29,6 +31,8 @@ function needsImage(image: string | null): boolean {
 }
 
 export async function GET(req: NextRequest) {
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  if (!isCronRequest(req) && !(await verifyAdmin()).ok) return cronUnauthorized()
   const limit = Math.min(Math.max(parseInt(req.nextUrl.searchParams.get('limit') || '5', 10), 1), 8)
 
   const { data: posts, error } = await admin

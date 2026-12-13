@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { createClient } from '@/lib/supabase/server'
 import { getAnalyticsDataClient, getWebmastersClient, DEFAULT_GA4_PROPERTY } from '@/lib/google/auth'
 
@@ -8,6 +9,11 @@ export async function POST(req: NextRequest) {
   const supabase = await createClient()
   const user = (await supabase.auth.getSession()).data.session?.user ?? null
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // Uses the house Google / CRO credentials: admins only (2026-12-13).
+  {
+    const gate = await verifyAdmin()
+    if (!gate.ok) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
+  }
 
   const {
     siteUrl = 'sc-domain:0ncore.com',

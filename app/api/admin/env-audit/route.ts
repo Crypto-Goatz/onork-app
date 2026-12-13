@@ -23,7 +23,7 @@
  * every failure above; the value itself would turn a diagnostic into a leak.
  */
 import { NextRequest, NextResponse } from 'next/server'
-import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { verifyAppJwt, bearer, isHouseAgencyAdmin } from '@/lib/auth/app-jwt'
 import { createHash } from 'crypto'
 
 export const runtime = 'nodejs'
@@ -230,6 +230,7 @@ export function auditCredentialConsistency(): ConsistencyFinding[] {
 export async function GET(req: NextRequest) {
   const s = verifyAppJwt(bearer(req))
   if (!s.ok) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+  if (!isHouseAgencyAdmin(s.claims)) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
 
   const rows: { key: string; verdict: Verdict; length: number; prefix: string; expected?: string }[] = []
 
@@ -242,18 +243,18 @@ export async function GET(req: NextRequest) {
     // The category error, checked before anything else — an envelope is never a
     // valid value for any of these, whatever its shape rule says.
     if (raw.startsWith(ENVELOPE_PREFIX)) {
-      rows.push({ key, verdict: 'envelope', length: raw.length, prefix: raw.slice(0, 10) })
+      rows.push({ key, verdict: 'envelope', length: raw.length, prefix: '' })
       continue
     }
 
     const rule = EXPECTATIONS.find((e) => e.pattern.test(key))
-    if (!rule) { rows.push({ key, verdict: 'unchecked', length: raw.length, prefix: raw.slice(0, 4) }); continue }
+    if (!rule) { rows.push({ key, verdict: 'unchecked', length: raw.length, prefix: '' }); continue }
 
     rows.push({
       key,
       verdict: rule.test(raw) ? 'ok' : 'wrong-shape',
       length: raw.length,
-      prefix: raw.slice(0, 4),
+      prefix: '',
       expected: rule.shape,
     })
   }

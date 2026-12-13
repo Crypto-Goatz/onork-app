@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
+import { createClient as createSessionClient } from '@/lib/supabase/server'
+import { limitByIp } from '@/lib/security/guards'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,28 +29,54 @@ export async function POST(req: NextRequest) {
     const supabase = getSupabase()
 
     if (action === 'get_session') {
-      const sessionId = body.session_id
+      // Status of a UCP order only — never the raw Stripe session (customer
+      // details, metadata) and never a session that is not a UCP order
+      // (2026-12-13).
+      const sessionId = typeof body.session_id === 'string' ? body.session_id : ''
       if (!sessionId) return NextResponse.json({ error: 'session_id required' }, { status: 400 })
-      const stripe = getStripe()
-      const session = await stripe.checkout.sessions.retrieve(sessionId)
       const { data: order } = await supabase
         .from('ucp_orders')
-        .select('*')
+        .select('id, status, product_id, amount_cents, currency, deliverable, created_at, fulfilled_at')
         .eq('stripe_session_id', sessionId)
-        .single()
-      return NextResponse.json({ session, order })
+        .maybeSingle()
+      if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 })
+      const session = await getStripe().checkout.sessions.retrieve(sessionId)
+      return NextResponse.json({
+        session: { id: session.id, status: session.status, payment_status: session.payment_status, amount_total: session.amount_total, currency: session.currency },
+        order,
+      })
     }
+
+    const limited = await limitByIp(req, 'ucp/checkout', 20, 3600)
+    if (limited) return limited
 
     // create_session
     const productId = body.product_id
     const productSlug = body.product_slug
     const buyerEmail = body.buyer_email
     const buyerName = body.buyer_name
-    const buyerUserId = body.buyer_user_id
-    const successUrl = body.success_url || `${SITE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`
-    const cancelUrl = body.cancel_url || `${SITE_URL}/checkout/cancel`
-    const source = body.source || 'direct'
-    const metadata = body.metadata || {}
+    // The buyer's 0n account comes from their verified session, never the body.
+    let buyerUserId: string | null = null
+    try {
+      const sb = await createSessionClient()
+      buyerUserId = (await sb.auth.getSession()).data.session?.user?.id ?? null
+    } catch { buyerUserId = null }
+    // Return addresses stay on our own site.
+    const ownUrl = (u: unknown) => {
+      if (typeof u !== 'string' || !u) return null
+      try { return new URL(u, SITE_URL).origin === new URL(SITE_URL).origin ? new URL(u, SITE_URL).toString() : null } catch { return null }
+    }
+    const successUrl = ownUrl(body.success_url) || `${SITE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`
+    const cancelUrl = ownUrl(body.cancel_url) || `${SITE_URL}/checkout/cancel`
+    const source = typeof body.source === 'string' ? body.source.slice(0, 40) : 'direct'
+    // Order details the buyer may supply (what to scan, what to write about).
+    // Kept on the ORDER only; Stripe metadata is built by the server below,
+    // because the Stripe webhook acts on it (2026-12-13).
+    const raw = (body.metadata && typeof body.metadata === 'object') ? body.metadata as Record<string, unknown> : {}
+    const metadata: Record<string, string> = {}
+    for (const k of ['target_url', 'website', 'topic']) {
+      if (typeof raw[k] === 'string' && raw[k]) metadata[k] = (raw[k] as string).slice(0, 500)
+    }
 
     if (!productId && !productSlug) {
       return NextResponse.json({ error: 'product_id or product_slug required' }, { status: 400 })
@@ -93,7 +121,7 @@ export async function POST(req: NextRequest) {
         fulfillment_type: product.fulfillment_type,
         buyer_user_id: buyerUserId || '',
         source,
-        ...metadata,
+        ucp: '1',
       },
     })
 

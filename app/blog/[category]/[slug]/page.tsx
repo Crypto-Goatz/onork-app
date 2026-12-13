@@ -57,8 +57,14 @@ export async function generateMetadata({ params }: { params: Promise<{ category:
 }
 
 // Simple markdown-ish renderer (handles ## headers, | tables, **bold**, *italic*, `code`, [links], ---, lists)
+// Post bodies are stored text (some written by models from outside input), so
+// they are escaped before the markdown is turned into HTML (2026-12-13).
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+}
+
 function renderContent(md: string): string {
-  return md
+  return escapeHtml(md || '')
     .split('\n\n')
     .map(block => {
       block = block.trim()
@@ -102,7 +108,10 @@ function inline(text: string): string {
     .replace(/\*\*(.+?)\*\*/g, '<strong style="color:#f0f4f8;font-weight:600;">$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
     .replace(/`(.+?)`/g, '<code style="background:rgba(126,217,87,0.08);padding:1px 5px;border-radius:4px;font-size:13px;color:#7ed957;">$1</code>')
-    .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" style="color:#7ed957;text-decoration:underline;">$1</a>')
+    .replace(/\[(.+?)\]\((.+?)\)/g, (_m, label: string, href: string) =>
+      /^(https?:\/\/|\/(?!\/)|#|mailto:)/i.test(href)
+        ? `<a href="${href}" style="color:#7ed957;text-decoration:underline;">${label}</a>`
+        : label)
 }
 
 export default async function BlogPostPage({ params }: { params: Promise<{ category: string; slug: string }> }) {
@@ -130,7 +139,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ categ
 
   return (
     <div style={{ background: '#020810', color: '#fff', minHeight: '100vh' }}>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
 
       <nav style={{ position: 'sticky', top: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'clamp(10px, 2vw, 14px) clamp(16px, 4vw, 32px)', background: 'rgba(2,8,16,0.96)', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
         <Link href="/" style={{ textDecoration: 'none' }}><img src="/brand/0ncore-logo-dark.png" alt="0nCore" style={{ height: 28, objectFit: 'contain' }} /></Link>

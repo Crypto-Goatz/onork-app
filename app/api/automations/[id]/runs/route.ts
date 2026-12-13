@@ -44,6 +44,12 @@ export async function GET(
     return NextResponse.json({ error: 'Workflow not found' }, { status: 404 })
   }
 
+  // The flow must be this automation's own (its slug is derived from the id
+  // at activation); a slug typed into the row names someone else's (2026-12-13).
+  if (workflow.flow_slug && workflow.flow_slug !== `automation-${workflow.id}`) {
+    return NextResponse.json({ error: 'Workflow not found' }, { status: 404 })
+  }
+
   if (!workflow.flow_slug) {
     return NextResponse.json({
       workflow: {
@@ -100,6 +106,13 @@ export async function GET(
       .in('enrollment_id', enrollmentIds)
       .order('step_index', { ascending: true })
 
+    // Step params can carry request headers (callback secrets): never returned.
+    for (const st of steps || []) {
+      const pr = (st as { params?: unknown }).params
+      if (pr && typeof pr === 'object' && 'headers' in (pr as Record<string, unknown>)) {
+        (st as { params: Record<string, unknown> }).params = { ...(pr as Record<string, unknown>), headers: undefined }
+      }
+    }
     stepsByEnrollment = (steps || []).reduce((map, step) => {
       const list = map.get(step.enrollment_id) || []
       list.push(step)

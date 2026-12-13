@@ -13,6 +13,7 @@
  * Public — no auth required.
  */
 
+import { limitByIp, escapeHtml } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { crmPost } from '@/lib/crm'
@@ -36,6 +37,11 @@ interface OptInBody {
 }
 
 export async function POST(req: NextRequest) {
+  // Public form: capped per address (2026-12-13).
+  {
+    const limited = await limitByIp(req, 'lead-magnet/opt-in', 10, 3600)
+    if (limited) return limited
+  }
   let body: OptInBody
   try {
     body = (await req.json()) as OptInBody
@@ -125,8 +131,8 @@ export async function POST(req: NextRequest) {
             type: 'Email',
             contactId: crmContactId,
             subject: `Click to confirm + get ${funnel.offer_title}`,
-            html: `<p>Hi${body.name ? ' ' + body.name.split(' ')[0] : ''},</p>
-<p>One click to confirm your email and get <strong>${funnel.offer_title}</strong>.</p>
+            html: `<p>Hi${body.name ? ' ' + escapeHtml(String(body.name).split(' ')[0]) : ''},</p>
+<p>One click to confirm your email and get <strong>${escapeHtml(String(funnel.offer_title || ''))}</strong>.</p>
 <p><a href="${verifyLink}" style="background:#111;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">Yes, send it →</a></p>
 <p style="color:#666;font-size:13px;margin-top:24px">If the button doesn't work: ${verifyLink}</p>`,
             from: funnel.from_name ?? 'Mike @ RocketOpp',

@@ -2,6 +2,8 @@
 // Called after every deploy, skill update, or significant change
 // Appends a row: timestamp, repo, commit_msg, files_changed, author, type, details
 
+import { headerSecretMatches } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { google } from 'googleapis'
 
@@ -24,6 +26,11 @@ async function getGoogleAuth() {
 }
 
 export async function POST(req: NextRequest) {
+  // Our own tooling (internal secret) or an admin only; values are written RAW
+  // so a cell can never become a formula (2026-12-13).
+  if (!headerSecretMatches(req, 'x-internal-secret', 'INTERNAL_DISPATCH_SECRET') && !(await verifyAdmin()).ok) {
+    return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  }
   try {
     const { repo, commit, files_changed, author, type, details } = await req.json()
 
@@ -47,7 +54,7 @@ export async function POST(req: NextRequest) {
         await sheets.spreadsheets.values.append({
           spreadsheetId: SPREADSHEET_ID,
           range: SHEET_RANGE,
-          valueInputOption: 'USER_ENTERED',
+          valueInputOption: 'RAW',
           requestBody: {
             values: [[
               row.timestamp,
@@ -82,6 +89,7 @@ export async function POST(req: NextRequest) {
 
 // GET /api/changelog — Initialize headers if sheet is empty
 export async function GET(req: NextRequest) {
+  if (!(await verifyAdmin()).ok) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
   const auth = await getGoogleAuth()
   if (!auth) return NextResponse.json({ error: 'Google SA not configured' }, { status: 500 })
 

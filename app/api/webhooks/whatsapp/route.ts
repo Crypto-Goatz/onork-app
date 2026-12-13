@@ -10,6 +10,7 @@
  *   Verify Token: (set WHATSAPP_VERIFY_TOKEN env var)
  */
 
+import { verifyWhatsApp, refused } from '@/lib/security/webhook-verify'
 import { NextRequest, NextResponse } from 'next/server'
 import { resolveChannelSession, authenticateChannel } from '@/lib/channel-adapter'
 import { createClient } from '@supabase/supabase-js'
@@ -49,8 +50,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const raw = await req.text()
+  if (!verifyWhatsApp(req.headers, raw)) return refused('whatsapp')
   try {
-    const body = await req.json()
+    const body = JSON.parse(raw || '{}')
     const entry = body.entry?.[0]
     const changes = entry?.changes?.[0]
     const value = changes?.value

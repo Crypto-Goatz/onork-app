@@ -4,6 +4,8 @@
  * Schedule: defined in vercel.json — e.g. "0 12 * * *" (8am EST)
  */
 
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generatePost } from '@/lib/claude/post-writer'
@@ -25,6 +27,8 @@ async function notifySlack(text: string) {
 }
 
 export async function GET(request: NextRequest) {
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  if (!isCronRequest(request) && !(await verifyAdmin()).ok) return cronUnauthorized()
   const secret = request.headers.get('x-cron-secret') ?? request.nextUrl.searchParams.get('secret')
   if (secret !== process.env.CRON_SECRET) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })

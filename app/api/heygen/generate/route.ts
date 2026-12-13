@@ -6,6 +6,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { isOwner } from '@/lib/owner'
 import { runPACGVideoPipeline } from '@/lib/heygen/pacg-video-pipeline'
 import type { ProfessionalProfile } from '@/lib/heygen/types'
 
@@ -13,6 +14,8 @@ export const runtime = 'nodejs'
 export const maxDuration = 300
 
 export async function POST(request: NextRequest) {
+  // HeyGen spends paid credits: the owner only (2026-12-13).
+  if (!(await isOwner())) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
   try {
     const body = await request.json()
     const {

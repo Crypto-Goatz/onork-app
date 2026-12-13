@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
 import { verifyPlan } from '@/lib/burst/plan-token'
+import { agencyCanUseLocation } from '@/lib/crm/app-jwt-location'
 import { executeLeg, type LegResult } from '@/lib/burst/executor'
 import { listAgencyLocations } from '@/lib/crm/locations'
 import { fireTrigger } from '@/lib/crm/triggers'
@@ -108,7 +109,12 @@ export async function POST(req: NextRequest) {
       .select('id')
       .single()
 
-    const result = await executeLeg({
+    // Each leg's client must be one this session may act in — not merely one
+    // named in a plan (2026-12-13). A location user is held to its own.
+    const legAllowed = !leg.locationId || await agencyCanUseLocation(session.claims, leg.locationId)
+    const result: LegResult = !legAllowed
+      ? { status: 'refused', detail: 'This client is not one your account can act in.', error: 'location-not-allowed', targets: 0, priceCents: 0 } as LegResult
+      : await executeLeg({
       capability: leg.capability,
       locationId: leg.locationId,
       locationName: locationName ?? undefined,

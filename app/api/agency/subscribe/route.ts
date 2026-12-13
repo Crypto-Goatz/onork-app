@@ -11,7 +11,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { AGENCY_BILLING, billableClients, countAgencyClients } from '@/lib/agency-billing'
-import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { verifyAppJwt, bearer, isAgencyAdmin } from '@/lib/auth/app-jwt'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -29,6 +29,7 @@ const APP = 'https://app.0ncore.com'
 export async function POST(req: NextRequest) {
   const session = verifyAppJwt(bearer(req))
   if (!session.ok) return NextResponse.json({ error: 'Open 0nCORE from your CRM to set up billing.' }, { status: 401 })
+  if (!isAgencyAdmin(session.claims)) return NextResponse.json({ error: 'Only an agency admin can do this.' }, { status: 403 })
   const { companyId } = session.claims
 
   const sb = admin()

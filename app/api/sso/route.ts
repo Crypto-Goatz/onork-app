@@ -218,6 +218,9 @@ export async function POST(req: NextRequest) {
     role: typeof ctx.role === 'string' ? ctx.role : undefined,
     activeLocationId: typeof ctx.activeLocation === 'string' ? ctx.activeLocation : undefined,
     email: typeof ctx.email === 'string' ? ctx.email : undefined,
+    // Agency vs a client's own sub-account staff. Unknown is treated as a
+    // location user: the narrower scope is the safe default (2026-12-13).
+    type: String(ctx.type || '').toLowerCase() === 'agency' ? 'agency' : 'location',
   })
 
   return NextResponse.json({

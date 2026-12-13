@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { agencyCanUseLocation } from '@/lib/crm/app-jwt-location'
 import { signPlan, type SignedLeg } from '@/lib/burst/plan-token'
 import { assertExecutable, legPriceCents } from '@/lib/crm/registry'
 import { renderPage } from '@/lib/render'
@@ -45,6 +46,10 @@ export async function POST(req: Request) {
 
   const locationId = String(body?.locationId || '').trim()
   if (!locationId) return NextResponse.json({ error: 'locationId is required.' }, { status: 400 })
+  // The client must be one this session may act in (2026-12-13).
+  if (!(await agencyCanUseLocation(session.claims, locationId))) {
+    return NextResponse.json({ error: 'This client is not one your account can act in.' }, { status: 404 })
+  }
 
   const actions = Array.isArray(body?.actions) ? body.actions : []
   if (!actions.length) return NextResponse.json({ error: 'No actions given.' }, { status: 400 })

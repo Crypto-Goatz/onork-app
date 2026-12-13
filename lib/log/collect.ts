@@ -65,6 +65,10 @@ const plain = (k: string) => PLAIN[k] ?? k.replace(/[._]/g, ' ')
 export async function collectLog(companyId: string, limit = 120): Promise<LogEntry[]> {
   const sb = admin()
   const out: LogEntry[] = []
+  // idea_runs and lead_engine_seen are the house's own jobs and prospect list,
+  // not per company: only the house agency sees them (2026-12-13).
+  const isHouse = !!process.env.CRM_COMPANY_ID && companyId === process.env.CRM_COMPANY_ID.trim()
+  const none = Promise.resolve({ data: [] as never[] })
 
   const [receipts, usage, leads, runs, installs, prospects] = await Promise.all([
     sb.from('burst_receipts')
@@ -76,15 +80,15 @@ export async function collectLog(companyId: string, limit = 120): Promise<LogEnt
     sb.from('widget_leads')
       .select('created_at, widget_key, status, error, location_id, payload')
       .eq('company_id', companyId).order('created_at', { ascending: false }).limit(40),
-    sb.from('idea_runs')
+    isHouse ? sb.from('idea_runs')
       .select('started_at, finished_at, boards_ok, boards_failed, posts_new, error')
-      .order('started_at', { ascending: false }).limit(6),
+      .order('started_at', { ascending: false }).limit(6) : none,
     sb.from('crm_installations')
       .select('updated_at, app_id, location_id, status, health_status, last_error')
       .eq('company_id', companyId).order('updated_at', { ascending: false }).limit(15),
-    sb.from('lead_engine_seen')
+    isHouse ? sb.from('lead_engine_seen')
       .select('created_at, business, outcome, source_url')
-      .order('created_at', { ascending: false }).limit(30),
+      .order('created_at', { ascending: false }).limit(30) : none,
   ])
 
   for (const r of receipts.data ?? []) {

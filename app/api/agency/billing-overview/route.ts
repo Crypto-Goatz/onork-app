@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
-import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { verifyAppJwt, bearer, isAgencyAdmin } from '@/lib/auth/app-jwt'
 import { AGENCY_BILLING, billingSummary, countAgencyClients } from '@/lib/agency-billing'
 
 export const runtime = 'nodejs'
@@ -25,6 +25,7 @@ const OURS = new Set<string>([AGENCY_BILLING.perClientPriceId, AGENCY_BILLING.ap
 export async function GET(req: NextRequest) {
   const session = verifyAppJwt(bearer(req))
   if (!session.ok) return NextResponse.json({ authed: false }, { status: 401 })
+  if (!isAgencyAdmin(session.claims)) return NextResponse.json({ error: 'Only an agency admin can do this.' }, { status: 403 })
   const { companyId } = session.claims
 
   const sb = admin()

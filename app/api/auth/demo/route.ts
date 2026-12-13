@@ -8,13 +8,14 @@ const supabase = createClient(
 )
 
 const DEMO_EMAIL = 'demo@0ncore.com'
-const DEMO_PASSWORD = '0nCore-Demo-2026!'
+// The password lives in the environment, never in this public repo (2026-12-13).
+const DEMO_PASSWORD = process.env.DEMO_ACCOUNT_PASSWORD || ''
 
 // GET /api/auth/demo — Auto-login with demo credentials and redirect.
 // Gated behind ALLOW_DEMO_ACCOUNTS=true. In production this 404s so the
 // demo path can't be hit by real users.
 export async function GET(req: NextRequest) {
-  if (process.env.ALLOW_DEMO_ACCOUNTS !== 'true') {
+  if (process.env.ALLOW_DEMO_ACCOUNTS !== 'true' || DEMO_PASSWORD.length < 12) {
     return NextResponse.json({ error: 'Not Found' }, { status: 404 })
   }
 

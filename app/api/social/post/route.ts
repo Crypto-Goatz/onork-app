@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { isOwnerEmail } from '@/lib/owner'
 import { createClient } from '@/lib/supabase/server'
 
 const CRM_API = 'https://services.leadconnectorhq.com'
@@ -265,6 +266,10 @@ export async function POST(request: NextRequest) {
   // Split platforms into CRM-routed vs direct
   const crmPlatforms = platforms.filter(p => CRM_PLATFORMS.has(p))
   const directPlatforms = platforms.filter(p => !CRM_PLATFORMS.has(p))
+  // Dev.to / Reddit / GitHub post with the house accounts' keys: owner only (2026-12-13).
+  if (directPlatforms.some((p) => p !== 'hackernews') && !isOwnerEmail(user.email)) {
+    return NextResponse.json({ error: 'Those platforms post from the 0nCore house accounts and are not available on your account. Connect your own accounts in the CRM social planner.' }, { status: 403 })
+  }
 
   const allResults: PlatformResult[] = []
 

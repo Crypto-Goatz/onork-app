@@ -15,6 +15,8 @@
  * The threshold is a setting, not a literal: what counts as stalled differs
  * between a two-week onboarding course and a six-month certification.
  */
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/connect/service-client'
 import { fireTrigger } from '@/lib/crm/triggers'
@@ -28,6 +30,8 @@ const DEFAULT_STALL_DAYS = 7
 const BATCH = 200
 
 export async function GET(req: NextRequest) {
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  if (!isCronRequest(req) && !(await verifyAdmin()).ok) return cronUnauthorized()
   // Vercel Cron signs its calls; anything else needs the shared secret. Without
   // this the endpoint is a free way to spam an agency's automations.
   const secret = process.env.CRON_SECRET || ''

@@ -1,3 +1,4 @@
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
 /**
  * Cron tick — every 5 minutes (registered in vercel.json)
  *
@@ -23,14 +24,9 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 export async function GET(req: NextRequest) {
-  // Auth: Vercel cron header OR Bearer CRON_SECRET
-  const isVercelCron = req.headers.get('x-vercel-cron') === '1'
-  const auth = req.headers.get('authorization') || ''
-  const isCronSecret = !!process.env.CRON_SECRET && auth === `Bearer ${process.env.CRON_SECRET}`
-  const isManual = req.url.includes('manual=1')
-  if (!isVercelCron && !isCronSecret && !isManual) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  // Bearer CRON_SECRET only. x-vercel-cron and ?manual=1 are things anyone
+  // can send (2026-12-13).
+  if (!isCronRequest(req)) return cronUnauthorized()
 
   const admin = getAdmin()
   const now = new Date().toISOString()

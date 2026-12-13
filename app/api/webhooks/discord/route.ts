@@ -9,6 +9,7 @@
  * Endpoint URL to https://0ncore.com/api/webhooks/discord
  */
 
+import { verifyDiscord, refused } from '@/lib/security/webhook-verify'
 import { NextRequest, NextResponse } from 'next/server'
 import { resolveChannelSession, authenticateChannel } from '@/lib/channel-adapter'
 
@@ -36,7 +37,9 @@ async function sendChannelMessage(channelId: string, content: string) {
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json()
+  const raw = await req.text()
+  if (!verifyDiscord(req.headers, raw)) return refused('discord')
+  const body = JSON.parse(raw || '{}')
 
   // Discord ping verification
   if (body.type === 1) {

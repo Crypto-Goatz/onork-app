@@ -17,6 +17,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { runGhlJaxx, type GhlBrainContext } from '@/lib/jaxx/ghl-brain'
+import { requestUser } from '@/lib/auth/request-user'
+import { limitByUser } from '@/lib/security/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -83,6 +85,13 @@ async function hydrateContext(token: string | null): Promise<GhlBrainContext | u
 }
 
 export async function POST(req: NextRequest) {
+  // Signed-in callers only, with a daily cap (2026-12-13).
+  const caller = await requestUser(req)
+  if (!caller) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
+  {
+    const limited = await limitByUser(caller.id, 'jaxx/ghl', 200, 86400)
+    if (limited) return limited
+  }
   let body: Body
   try {
     body = (await req.json()) as Body
@@ -97,7 +106,8 @@ export async function POST(req: NextRequest) {
 
   const auth = req.headers.get('authorization') ?? ''
   const token = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length).trim() : null
-  const hydrated = body.context ?? (await hydrateContext(token))
+  // Context comes from the caller's own token, never from the body.
+  const hydrated = await hydrateContext(token)
 
   const reply = await runGhlJaxx({
     message,

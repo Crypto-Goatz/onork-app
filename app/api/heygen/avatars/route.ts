@@ -5,11 +5,14 @@
  */
 
 import { NextResponse } from 'next/server'
+import { isOwner } from '@/lib/owner'
 import { listAvatars } from '@/lib/heygen/client'
 
 export const runtime = 'nodejs'
 
 export async function GET() {
+  // HeyGen spends paid credits: the owner only (2026-12-13).
+  if (!(await isOwner())) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
   try {
     const avatars = await listAvatars()
 

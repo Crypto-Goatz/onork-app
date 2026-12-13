@@ -7,6 +7,7 @@
  * No auth required — public endpoint.
  */
 
+import { limitByIp } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
@@ -21,6 +22,11 @@ const admin = createClient(
 )
 
 export async function POST(req: NextRequest) {
+  // Public form: capped per address (2026-12-13).
+  {
+    const limited = await limitByIp(req, 'contact', 10, 3600)
+    if (limited) return limited
+  }
   let body: Record<string, unknown>
   try {
     body = await req.json()

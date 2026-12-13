@@ -1,3 +1,4 @@
+import { verifySlack, refused } from '@/lib/security/webhook-verify'
 import { NextResponse } from 'next/server'
 
 /**
@@ -8,7 +9,9 @@ import { NextResponse } from 'next/server'
  */
 
 export async function POST(req: Request) {
-  const formData = await req.formData()
+  const raw = await req.text()
+  if (!verifySlack(req.headers, raw)) return refused('slack-interactive')
+  const formData = new URLSearchParams(raw)
   const payloadStr = formData.get('payload') as string
   if (!payloadStr) return NextResponse.json({ error: 'No payload' }, { status: 400 })
 

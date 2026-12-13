@@ -7,6 +7,8 @@
  * Markdown is generated inline so the user can download immediately.
  */
 
+import { requestUser } from '@/lib/auth/request-user'
+import { limitByUser, assertPublicUrl } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { runCombinedScan } from '@/lib/sxo-aeo/engine'
@@ -22,15 +24,25 @@ const admin = createClient(
 )
 
 export async function POST(req: NextRequest) {
+  // Signed-in, capped, public URLs only; the owner is the caller (2026-12-13).
+  const caller = await requestUser(req)
+  if (!caller) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
+  {
+    const limited = await limitByUser(caller.id, 'sxo-aeo/scan', 60, 86400)
+    if (limited) return limited
+  }
   try {
     const body = await req.json()
-    const { url, userId, withMarkdown = true } = body as {
+    const { url, withMarkdown = true } = body as {
       url?: string
-      userId?: string
       withMarkdown?: boolean
     }
+    const userId = caller.userId
 
     if (!url) return NextResponse.json({ error: 'url required' }, { status: 400 })
+    try { await assertPublicUrl(url) } catch {
+      return NextResponse.json({ error: 'That address must be a public website.' }, { status: 400 })
+    }
 
     const result = await runCombinedScan(url)
     const markdown = withMarkdown ? generateMarkdownReport(result) : null

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { limitByIp, rateLimit, tooManyRequests } from '@/lib/security/guards'
 import { createClient } from '@supabase/supabase-js'
 import { recordAiUsage, tokensFrom } from '@/lib/billing/ai-meter'
 
@@ -167,7 +168,22 @@ function detectBuyingSignal(message: string): boolean {
 }
 
 export async function POST(req: NextRequest) {
-  const { message, history, visitor_id } = await req.json()
+  // Public, so capped per address and in total per day (2026-12-13).
+  {
+    const limited = await limitByIp(req, 'chat/public', 60, 3600)
+    if (limited) return limited
+    const all = await rateLimit('chat/public:all', 3000, 86400)
+    if (!all.ok) return tooManyRequests('The assistant is busy. Please try again later.')
+  }
+  const raw = await req.json().catch(() => ({}))
+  const message = typeof raw.message === 'string' ? raw.message.slice(0, 2000) : ''
+  const visitor_id = typeof raw.visitor_id === 'string' ? raw.visitor_id.slice(0, 80) : ''
+  // Only user/assistant turns from the visitor; never a system turn (2026-12-13).
+  const history = Array.isArray(raw.history)
+    ? (raw.history as Array<{ role?: unknown; content?: unknown }>)
+        .filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m?.content === 'string')
+        .map((m) => ({ role: m.role as string, content: (m.content as string).slice(0, 2000) }))
+    : []
   if (!message) return NextResponse.json({ error: 'Message required' }, { status: 400 })
 
   // THREAT CHECK — block before it even reaches the AI
