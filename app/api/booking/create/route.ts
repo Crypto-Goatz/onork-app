@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { bookAppointment } from '@/lib/booking'
+import { checkPublicPair } from '@/lib/booking/public-pair'
+import { limitByIp } from '@/lib/security/guards'
 
 /**
  * Create an appointment from a published page.
@@ -10,6 +12,10 @@ import { bookAppointment } from '@/lib/booking'
  *
  * Not behind the approval gate — see lib/booking. This is a customer booking
  * their own slot, not an agency acting on a client account.
+ *
+ * 2026-12-13: only a real, active calendar of that location (the CRM says so),
+ * never a house location, ids in the CRM's shape, and 10 bookings an hour per
+ * address (lib/booking/public-pair.ts).
  */
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -24,6 +30,9 @@ export async function OPTIONS() { return new NextResponse(null, { status: 204, h
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 export async function POST(req: Request) {
+  const limited = await limitByIp(req, 'booking/create', 10, 3600)
+  if (limited) return NextResponse.json({ error: 'Too many bookings from this address. Try again later.' }, { status: 429, headers: CORS })
+
   let body: Record<string, unknown>
   try { body = await req.json() } catch {
     return NextResponse.json({ error: 'Body must be JSON.' }, { status: 400, headers: CORS })
@@ -45,6 +54,9 @@ export async function POST(req: Request) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     return NextResponse.json({ error: 'That email address does not look right.' }, { status: 400, headers: CORS })
   }
+
+  const pair = await checkPublicPair(locationId, calendarId)
+  if (!pair.ok) return NextResponse.json({ error: pair.error }, { status: pair.status, headers: CORS })
 
   const result = await bookAppointment({
     locationId, calendarId, startTime, name, email,

@@ -466,11 +466,11 @@
   },
   "app/api/booking/create/route.ts": {
    "access": "public",
-   "why": "no auth, CORS *. Creates a CRM contact + appointment on ANY caller-supplied locationId the agency can reach via getAuthForLocation (stored PIT, install token, or a minted token)"
+   "why": "Public booking element (CORS *). 2026-12-13: 10/h per IP; the (locationId, calendarId) pair must be a real active calendar of that location per the CRM; house locations refused unless the calendar is in BOOKING_HOUSE_CALENDAR_IDS; ids must be CRM-shaped (lib/booking/public-pair.ts)"
   },
   "app/api/booking/slots/route.ts": {
    "access": "public",
-   "why": "no auth, CORS *. Lists calendars of ANY locationId (probed: house location 200 / 1 calendar, client location 200 / 2 calendars); calendarId interpolated unencoded into CRM path"
+   "why": "Public booking element (CORS *). 2026-12-13: 120/h per IP; slots only for a real active calendar of that location (CRM-checked), house locations refused, ids CRM-shaped; listing a location's calendars needs requestUser + canUseLocation"
   },
   "app/api/bootstrap/route.ts": {
    "access": "user",
@@ -494,7 +494,7 @@
   },
   "app/api/brand/extract/route.ts": {
    "access": "user",
-   "why": "session; Groq"
+   "why": "requestUser: session cookie or the same person's verified bearer; Groq"
   },
   "app/api/brand/route.ts": {
    "access": "user",
@@ -502,7 +502,7 @@
   },
   "app/api/brand/think/route.ts": {
    "access": "user",
-   "why": "handleThink requires session"
+   "why": "handleThink verified session; extract goes to /api/brand/extract as the caller (their bearer). No house secret (2026-12-13)"
   },
   "app/api/bridge/auth/route.ts": {
    "access": "user",
@@ -730,7 +730,7 @@
   },
   "app/api/courses/generate/route.ts": {
    "access": "user",
-   "why": "verified session only; no entitlement or rate limit; spends Groq"
+   "why": "requestUser: session cookie or the same person's verified bearer; no entitlement or rate limit; spends Groq"
   },
   "app/api/courses/import/route.ts": {
    "access": "user",
@@ -738,7 +738,7 @@
   },
   "app/api/courses/think/route.ts": {
    "access": "user",
-   "why": "handleThink verified session; executor forwards x-internal-secret to LLM-chosen path /api/courses/${session_id}/publish"
+   "why": "handleThink verified session; executor calls /api/courses/generate as the caller (their own bearer, lib/brain/caller.ts) and only reads course sessions the caller owns. No house secret (2026-12-13)"
   },
   "app/api/crews/route.ts": {
    "access": "user",
@@ -960,7 +960,7 @@
   },
   "app/api/cro9/think/route.ts": {
    "access": "user",
-   "why": "handleThink verified session; inserts cro9_keywords with LLM-chosen site_id unverified; forwards x-internal-secret to LLM-chosen path"
+   "why": "handleThink verified session; analyze/suggest go to /api/cro9/sites* as the caller (their bearer, requireSiteOwner applies); keywords only on a site the caller owns; ids must be UUIDs. No house secret (2026-12-13)"
   },
   "app/api/cro9/variants/generate/route.ts": {
    "access": "service-token",
@@ -1205,8 +1205,8 @@
    "why": "GET public (template/published formulas, exposes ids + owner ids); POST verified session."
   },
   "app/api/exec/learn/route.ts": {
-   "access": "public",
-   "why": "No auth. Given any formulaId (public via GET /api/exec/formulas) + orbitId with >=10 outcomes it runs the AI learner, inserts patterns as the formula owner and overwrites formula stats. Probe {}: 400. exec_contacts currently 0 rows."
+   "access": "user",
+   "why": "requestUser and the caller must own both the formula and the orbit (lib/exec/owned.ts, 2026-12-13)"
   },
   "app/api/exec/orbits/route.ts": {
    "access": "user",
@@ -1217,16 +1217,16 @@
    "why": "Verified session; filtered by onmcp_user_id."
   },
   "app/api/exec/score/batch/route.ts": {
-   "access": "public",
-   "why": "No auth; rescoring by orbitId (UUID). Probe {}: 400."
+   "access": "user",
+   "why": "requestUser and the caller must own the orbit (lib/exec/owned.ts, 2026-12-13)"
   },
   "app/api/exec/score/route.ts": {
-   "access": "public",
-   "why": "No auth; rescoring by contactId (UUID). Probe {}: 400."
+   "access": "user",
+   "why": "requestUser (verified session or bearer) and the caller must own the contact (lib/exec/owned.ts, 2026-12-13)"
   },
   "app/api/exec/think/route.ts": {
    "access": "user",
-   "why": "handleThink: verified session before AI. Probe: 401/401 forged."
+   "why": "handleThink verified session; scoring and learning run in-process only on orbits/formulas the caller owns (lib/exec/owned.ts). No house secret (2026-12-13)"
   },
   "app/api/exec/variables/route.ts": {
    "access": "public",
@@ -1382,7 +1382,7 @@
   },
   "app/api/hipaa/think/route.ts": {
    "access": "user",
-   "why": "handleThink: verified session; spends a brain think() per call; its execute() calls /api/hipaa/scan without the webhook secret so it 401s (no escalation)."
+   "why": "handleThink verified session; scan/report go to the admin-only hipaa routes as the caller (their bearer), so only admins get results. No house secret (2026-12-13)"
   },
   "app/api/hipaa/voice-trigger/route.ts": {
    "access": "service-token",

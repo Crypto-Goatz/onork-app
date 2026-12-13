@@ -1,18 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-import { scoreContact } from '@/lib/exec/formula-runtime'
+import { requestUser } from '@/lib/auth/request-user'
+import { scoreOwnedOrbit } from '@/lib/exec/owned'
 
+// Re-score every contact in one orbit. Signed-in owner of the orbit only (2026-12-13).
 export async function POST(req: NextRequest) {
-  const { orbitId } = await req.json()
+  const user = await requestUser(req)
+  if (!user?.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { orbitId } = await req.json().catch(() => ({}))
   if (!orbitId) return NextResponse.json({ error: 'orbitId required' }, { status: 400 })
-
-  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-  const { data: contacts } = await db.from('exec_contacts').select('id').eq('orbit_id', orbitId)
-  if (!contacts?.length) return NextResponse.json({ scored: 0 })
-
-  for (let i = 0; i < contacts.length; i += 10) {
-    await Promise.all(contacts.slice(i, i + 10).map(c => scoreContact(c.id)))
-  }
-
-  return NextResponse.json({ success: true, scored: contacts.length })
+  const r = await scoreOwnedOrbit(user.userId, orbitId)
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+  if (!r.scored) return NextResponse.json({ scored: 0 })
+  return NextResponse.json({ success: true, scored: r.scored })
 }

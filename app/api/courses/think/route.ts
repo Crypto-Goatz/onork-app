@@ -3,7 +3,9 @@
  */
 
 import { NextRequest } from 'next/server'
+import { createClient } from '@supabase/supabase-js'
 import { handleThink } from '@/lib/brain/think-route'
+import { callAsCaller, uuidParam } from '@/lib/brain/caller'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -11,56 +13,57 @@ export const maxDuration = 90
 
 const SLUG = 'course_builder'
 
+function admin() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  )
+}
+
+/**
+ * Downstream calls go out as the caller (their own token), never with a house
+ * secret — 2026-12-13. The conversational builder at /api/course-builder/chat
+ * is a CRM webhook (signed, per location): it is driven from the CRM
+ * conversation, so this executor reports on the caller's OWN session there
+ * instead of posting into it (those posts were unsigned and did nothing while
+ * reporting success).
+ */
 export async function POST(req: NextRequest) {
   return handleThink(req, {
     slug: SLUG,
-    async execute(decision) {
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://0ncore.com'
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (process.env.INTERNAL_DISPATCH_SECRET) headers['x-internal-secret'] = process.env.INTERNAL_DISPATCH_SECRET
-
+    async execute(decision, _body, userId, caller) {
       const tool = decision.tool
 
       if (tool === 'start_course') {
-        const r = await fetch(`${baseUrl}/api/course-builder/chat`, {
-          method: 'POST', headers,
-          body: JSON.stringify({
-            action: 'start',
+        // The same generator the dashboard uses, checked against this person.
+        return callAsCaller(caller, '/api/courses/generate', {
+          body: {
             topic: decision.params.topic,
             audience: decision.params.audience,
-            lesson_count: decision.params.lesson_count ?? 8,
-            learning_outcome: decision.params.learning_outcome,
-          }),
+            moduleCount: decision.params.module_count,
+          },
         })
-        return { output: await r.json().catch(() => ({})), success: r.ok }
       }
 
-      if (tool === 'continue_chat') {
-        const r = await fetch(`${baseUrl}/api/course-builder/chat`, {
-          method: 'POST', headers,
-          body: JSON.stringify({
-            action: 'continue',
-            session_id: decision.params.session_id,
-            message: decision.params.message,
-          }),
-        })
-        return { output: await r.json().catch(() => ({})), success: r.ok }
-      }
-
-      if (tool === 'generate_lessons') {
-        const r = await fetch(`${baseUrl}/api/courses/generate`, {
-          method: 'POST', headers,
-          body: JSON.stringify({ session_id: decision.params.session_id }),
-        })
-        return { output: await r.json().catch(() => ({})), success: r.ok }
-      }
-
-      if (tool === 'publish_course') {
-        const r = await fetch(`${baseUrl}/api/courses/${decision.params.session_id}/publish`, {
-          method: 'POST', headers,
-          body: JSON.stringify({}),
-        })
-        return { output: await r.json().catch(() => ({})), success: r.ok }
+      if (tool === 'continue_chat' || tool === 'generate_lessons' || tool === 'publish_course') {
+        const sessionId = uuidParam(decision.params.session_id)
+        if (!sessionId) return { output: { error: 'session_id must be a course session id' }, success: false }
+        const { data: session } = await admin()
+          .from('course_builder_sessions')
+          .select('id, conversation_state, updated_at')
+          .eq('id', sessionId)
+          .eq('user_id', userId)
+          .maybeSingle()
+        if (!session) return { output: { error: 'course session not found' }, success: false }
+        return {
+          output: {
+            session_id: session.id,
+            state: session.conversation_state,
+            updated_at: session.updated_at,
+            note: 'This course is being built in its CRM conversation. Reply there to continue, generate or publish it.',
+          },
+          success: false,
+        }
       }
 
       if (tool === 'ask_clarification') {

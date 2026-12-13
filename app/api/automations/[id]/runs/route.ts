@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
+import { flowBelongsToWorkflow } from '@/lib/automations/workflow-scope'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -45,8 +46,9 @@ export async function GET(
   }
 
   // The flow must be this automation's own (its slug is derived from the id
-  // at activation); a slug typed into the row names someone else's (2026-12-13).
-  if (workflow.flow_slug && workflow.flow_slug !== `automation-${workflow.id}`) {
+  // at activation) or one its owner owns by email; a slug typed into the row
+  // names someone else's (2026-12-13, lib/automations/workflow-scope.ts).
+  if (workflow.flow_slug && !(await flowBelongsToWorkflow(workflow))) {
     return NextResponse.json({ error: 'Workflow not found' }, { status: 404 })
   }
 
