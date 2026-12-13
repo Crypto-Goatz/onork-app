@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { verifyAdmin } from '@/lib/admin-gate'
 
 // name.com API — HTTP Basic Auth
 const NAMECOM_API = 'https://api.name.com/v4'
@@ -81,9 +82,9 @@ export async function GET(req: NextRequest) {
 
 // POST — Register a domain
 export async function POST(req: Request) {
-  const supabase = await createClient()
-  const user = (await supabase.auth.getSession()).data.session?.user ?? null
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // Registering buys a domain on the company's own name.com account, so only our admins may do it.
+  const gate = await verifyAdmin()
+  if (!gate.ok) return NextResponse.json({ error: 'Only an admin can register a domain' }, { status: 403 })
 
   const { domain, autoRenew } = await req.json()
   if (!domain) return NextResponse.json({ error: 'Domain required' }, { status: 400 })
