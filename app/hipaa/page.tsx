@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ShieldCheck, Search, Zap } from 'lucide-react'
+import { SITE } from '@/lib/seo/jsonld'
 
 export const metadata: Metadata = {
   title: 'Free HIPAA 2026 Readiness Score — Is Your Website Compliant?',
@@ -8,9 +9,11 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Free HIPAA 2026 Readiness Score',
     description: 'Check your healthcare website compliance in 30 seconds. Dual scoring: current rule + 2026 NPRM.',
-    url: 'https://0ncore.com/hipaa',
+    url: `${SITE}/hipaa`,
     type: 'website',
   },
+  // www, not the apex: the apex 308s to www, so an apex URL here pointed at a redirect.
+  alternates: { canonical: `${SITE}/hipaa` },
 }
 
 const US_STATES = [
@@ -164,7 +167,7 @@ export default function HIPAAPage() {
     '@type': 'WebPage',
     name: 'Free HIPAA 2026 Readiness Assessment',
     description: 'Get your free HIPAA 2026 readiness score in 30 seconds. 51-point assessment checks your website against the current HIPAA Security Rule and the 2026 NPRM.',
-    url: 'https://0ncore.com/hipaa',
+    url: `${SITE}/hipaa`,
     publisher: { '@type': 'Organization', name: 'RocketOpp LLC', url: 'https://rocketopp.com' },
   }
 
@@ -172,8 +175,8 @@ export default function HIPAAPage() {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: '0nCore', item: 'https://0ncore.com' },
-      { '@type': 'ListItem', position: 2, name: 'HIPAA 2026 Readiness', item: 'https://0ncore.com/hipaa' },
+      { '@type': 'ListItem', position: 1, name: '0nCore', item: SITE },
+      { '@type': 'ListItem', position: 2, name: 'HIPAA 2026 Readiness', item: `${SITE}/hipaa` },
     ],
   }
 
@@ -463,7 +466,7 @@ export default function HIPAAPage() {
           <Link href="/request" style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', textDecoration: 'none' }}>Request Access</Link>
           <Link href="/launch-party" style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', textDecoration: 'none' }}>Launch Party</Link>
           <a href="https://0nmcp.com" style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', textDecoration: 'none' }}>0nMCP</a>
-          <a href="mailto:mike@rocketopp.com" style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', textDecoration: 'none' }}>Contact</a>
+          <a href="/contact" style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', textDecoration: 'none' }}>Contact</a>
         </div>
       </footer>
 

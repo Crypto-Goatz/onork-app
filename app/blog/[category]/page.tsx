@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { getCategories, getCategory, getPostsByCategory } from '@/lib/blog/data'
+import { getCategories, getCategory, getPublishedPosts } from '@/lib/blog/data'
+import { withoutDuplicates } from '@/lib/blog-dedupe'
 
 export const revalidate = 3600
 
@@ -17,7 +18,8 @@ export async function generateMetadata({ params }: { params: Promise<{ category:
   const cat = await getCategory(category)
   if (!cat) return { title: 'Category Not Found' }
   return {
-    title: `${cat.name} — 0nCore Blog`,
+    // Absolute: the layout template would otherwise append a second " · 0nCore".
+    title: { absolute: `${cat.name} — 0nCore Blog` },
     description: cat.description,
     openGraph: { title: `${cat.name} — 0nCore Blog`, description: cat.description, url: `https://www.0ncore.com/blog/${category}` },
     alternates: { canonical: `https://www.0ncore.com/blog/${category}` },
@@ -26,13 +28,17 @@ export async function generateMetadata({ params }: { params: Promise<{ category:
 
 export default async function CategoryPage({ params }: { params: Promise<{ category: string }> }) {
   const { category } = await params
-  const [cat, posts] = await Promise.all([getCategory(category), getPostsByCategory(category)])
+  const [cat, allPosts] = await Promise.all([getCategory(category), getPublishedPosts()])
+  // Duplicates 308 to their keeper (lib/blog-dedupe.json): not listed, not
+  // counted. Filtered against every post, not just this category's, because a
+  // keeper can live in another category.
+  const posts = withoutDuplicates(allPosts).filter(p => p.categorySlug === category)
 
   if (!cat) notFound()
 
   return (
     <div style={{ background: '#020810', color: '#fff', minHeight: '100vh' }}>
-      <nav style={{ position: 'sticky', top: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'clamp(10px, 2vw, 14px) clamp(16px, 4vw, 32px)', background: 'rgba(2,8,16,0.85)', backdropFilter: 'blur(16px)', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+      <nav style={{ position: 'sticky', top: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'clamp(10px, 2vw, 14px) clamp(16px, 4vw, 32px)', background: 'rgba(2,8,16,0.96)', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
         <Link href="/" style={{ textDecoration: 'none' }}><img src="/brand/0ncore-logo-dark.png" alt="0nCore" style={{ height: 28, objectFit: 'contain' }} /></Link>
         <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
           <Link href="/blog" style={{ fontSize: 13, color: '#7ed957', textDecoration: 'none', fontWeight: 600 }}>Blog</Link>
@@ -65,7 +71,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ categ
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {posts.map(post => (
             <Link key={post.id} href={`/blog/${category}/${post.slug}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-              <article style={{ padding: '20px 24px', borderRadius: 16, background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.08)', backdropFilter: 'blur(12px)', transition: 'border-color 0.2s' }}>
+              <article style={{ padding: '20px 24px', borderRadius: 16, background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.08)', transition: 'border-color 0.2s' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
                   <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)' }}>{new Date(post.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                   <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)' }}>{post.readingTime} min read</span>

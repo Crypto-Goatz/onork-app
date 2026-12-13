@@ -18,13 +18,17 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params
   const guide = getGuide(slug)
   if (!guide) return { title: 'Guide not found' }
+  const url = `https://www.0ncore.com/guides/${guide.slug}`
+  // Do not append the series name to a title that already carries it.
+  const title = /build with 0n/i.test(guide.title) ? guide.title : `${guide.title} — Build With 0n`
   return {
-    title: `${guide.title} — Build With 0n`,
+    title,
     description: guide.subtitle,
+    alternates: { canonical: url },
     openGraph: {
-      title: `${guide.title} — Build With 0n`,
+      title,
       description: guide.subtitle,
-      url: `https://www.0ncore.com/guides/${guide.slug}`,
+      url,
     },
   }
 }

@@ -21,11 +21,19 @@ export async function generateMetadata({
 }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const data = COMPARISON_DATA[slug];
-  if (!data) return {};
+  // noindex (2026-12-12): these pages sell a different product at a different
+  // price (lib/compare-data.ts). They stay reachable and are out of the sitemap
+  // until rewritten on the 0nCore offer; follow stays on so links still count.
+  const robots = { index: false, follow: true };
+  if (!data) return { robots };
 
+  const url = `https://www.0ncore.com/compare/${slug}`;
   return {
-    title: `${data.headline} | 0nCore`,
+    // Absolute: the layout template would otherwise append a second " · 0nCore".
+    title: { absolute: `${data.headline} | 0nCore` },
     description: data.subheadline,
+    robots,
+    alternates: { canonical: url },
     openGraph: {
       title: `${data.headline} | 0nCore`,
       description: data.subheadline,

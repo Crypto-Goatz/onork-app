@@ -3,7 +3,9 @@ import Link from 'next/link'
 import { ContactClient } from './contact-client'
 
 export const metadata: Metadata = {
-  title: 'Contact Us — 0nCore',
+  // Absolute: the layout template would otherwise append a second " · 0nCore".
+  title: { absolute: 'Contact Us — 0nCore' },
+  alternates: { canonical: 'https://www.0ncore.com/contact' },
   description: 'Chat with Jaxx AI, book a demo, or reach out for support. Get answers in seconds.',
 }
 

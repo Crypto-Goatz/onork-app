@@ -2,19 +2,17 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import {
   ArrowRight,
-  Check,
-  FileType2,
   Image as ImageIcon,
   Lock,
-  Palette,
   Share2,
   Sparkles,
 } from 'lucide-react'
 import SiteFooter from '@/components/SiteFooter'
 import Hero from '@/components/home/Hero'
 import CommandCenterVideo from '@/components/CommandCenterVideo'
-import AgencyDashboardSection, { AGENCY_DASHBOARD_FAQ } from '@/components/home/AgencyDashboardSection'
+import AgencyDashboardSection from '@/components/home/AgencyDashboardSection'
 import { SITE, siteNodes, orgRef, faqPage, breadcrumbList, graph, jsonLdScript } from '@/lib/seo/jsonld'
+import { FREE_PLAN, PRICING_HREF } from '@/lib/offer'
 
 /**
  * 0nCore homepage — repositioned to what this product actually is.
@@ -41,17 +39,55 @@ import { SITE, siteNodes, orgRef, faqPage, breadcrumbList, graph, jsonLdScript }
  * SXO checklist (docs/SXO-CRO9-Master-Playbook.md): BLUF, living-DOM marker,
  * comparison table in the first viewport, FAQPage + HowTo schema, internal link
  * cluster. CRO9 embed is already in app/layout.tsx.
+ *
+ * 2026-12-12 — PERFORMANCE, COMPLIANCE, SIGN-UPS.
+ *   - <main> lost `grid-anim`. It animated background-position on the whole
+ *     ~6,800 px page forever: 5.8 fps and ~99% main thread at rest, 60 fps with
+ *     that one rule off (measured, headless Chromium, software renderer). The
+ *     light grid below the hero is static now; the hero and the agency band use
+ *     the static .fx-grid / black. Never put an animated background back here.
+ *   - The CRM vendor's name is gone from this page and its JSON-LD: no keyword
+ *     section, no keyword FAQs, no vendor keywords in metadata, no us-vs-them
+ *     table against the vendor. The vendor's reseller terms forbid comparing a
+ *     white-label CRM to theirs, and two of the old claims were contradicted by
+ *     the vendor's own docs. The keyword lives on /ghl-agency-dashboard.
+ *   - No "$0" offer or estimatedCost in the JSON-LD: prices live on /pricing,
+ *     and the meta description no longer pairs "AI agency CRM" with "free to
+ *     install" (owner ruling "free app, paid CRM": never advertise a free CRM).
+ *   - The hero's primary button is the sign-up from lib/offer.ts.
+ *   - No "free to install" / "pay only for what runs" anywhere on the page or in
+ *     its JSON-LD: under an "AI agency CRM" title it read as a free CRM, and it
+ *     was false beside a CRM plan that costs money. Cost questions point to
+ *     /pricing; the free plan is described only with FREE_PLAN wording.
+ *   - Steps run one at a time, in order (app/api/burst/run/route.ts), so no copy
+ *     says they run "together".
+ *   - Step 1 is "create your account", not "install it": there is no public
+ *     install listing yet, so a visitor signs up and connects on Setup & Keys.
  */
 
 const title = '0nCore — the AI agency CRM: run every client from one chat'
+/**
+ * The description used to end "free to install, pay only for what runs". Under
+ * a title that says "AI agency CRM", a search snippet then reads as a free CRM,
+ * which the CRM vendor's advertising terms forbid. The free part is the app, not
+ * the CRM, so the snippet now says where the app runs instead of what it costs.
+ */
 const description =
-  'Run every client account from one chat. 0nCore plans the work, prices it, and runs it once you approve — free to install, pay only for what runs.'
+  'Run every client account from one chat inside the CRM you already use. 0nCore plans the work, prices it, and runs it once you approve.'
 
 export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: SITE },
-  openGraph: { title, description, url: SITE, type: 'website' },
+  // images restated here: Next merges metadata shallowly, so an openGraph object
+  // without images drops the layout's og:image for the homepage.
+  openGraph: {
+    title,
+    description,
+    url: SITE,
+    type: 'website',
+    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: '0nCore — AI That Runs Your Business' }],
+  },
   keywords: [
     'AI agency CRM',
     'agency command center',
@@ -59,11 +95,6 @@ export const metadata: Metadata = {
     'AI CRM for agencies',
     'agency automation software',
     '0nCore',
-    'GHL agency dashboard',
-    'GoHighLevel agency dashboard',
-    'manage all GHL sub-accounts',
-    'GHL cross-account reporting',
-    'GHL agency command center',
   ],
   other: {
     // Living DOM marker — tells the CRO9 mutation engine this page is
@@ -73,25 +104,14 @@ export const metadata: Metadata = {
 }
 
 const FAQS = [
-  { q: 'What is 0nCore?', a: '0nCore is an AI command centre for agencies. It installs into the CRM you already use and lets you run work across every client account from one chat — send the campaign, book the calls, move the stalled deals, build the landing page, provision the new client.' },
-  { q: 'Do I have to leave my CRM?', a: 'No. 0nCore opens inside it as a page and knows who you are the moment it loads, so there is no second login and no second tab.' },
-  { q: 'What does it cost?', a: 'Installing is free. You pay only when something runs — a site built, a client provisioned, a post scheduled. Every plan shows its cost before you approve it, and a step that fails is never billed.' },
+  { q: 'What is 0nCore?', a: '0nCore is an AI command centre for agencies. It works with the CRM you already use and lets you run work across every client account from one chat — send the campaign, book the calls, move the stalled deals, build the landing page, provision the new client.' },
+  { q: 'Do I have to leave my CRM?', a: 'No. 0nCore works with the CRM account you already have: create your account, connect your agency on Setup & Keys, and it acts only in the client accounts you switch on.' },
+  { q: 'What does it cost?', a: `Prices are on the 0nCore pricing page, and every plan shows each step’s cost before you approve it. A step that fails is never billed. The ${FREE_PLAN.name} plan includes: ${FREE_PLAN.includes.join('; ')}.` },
   { q: 'Can I mark it up and resell it?', a: 'Yes. Set your own markup on the usage prices and bill your clients through the platform you already use. Your margin, your invoice.' },
-  { q: 'Can it act on several clients at once?', a: 'That is the point of it. One instruction becomes one step per client, run together, with a receipt against each account. No native agency view can do this.' },
+  { q: 'Can it act on several clients at once?', a: 'Yes, from one instruction. It becomes one step per client, run in order, with a receipt against each account.' },
   { q: 'Does it act without asking?', a: 'Never. You see the plan and the price first, nothing sends to a whole list without you confirming, and uninstalling ends access and billing the same day.' },
   { q: 'What is the one login worth?', a: 'The same account carries you into 0nTask, web0n, social0n and CRO9 — sign in once and every tool already knows who you are, which brand is yours and which clients you manage.' },
 ]
-
-/**
- * ONE FAQPage for the page, not one per section.
- *
- * The page renders two FAQ blocks — the product questions below and the agency
- * dashboard questions inside AgencyDashboardSection — and used to ship a
- * separate FAQPage script for each. Two FAQPage entities on one URL is a
- * contradiction about what the page is; Google honours one and the other is
- * dead weight. Concatenated, both sets of questions are eligible.
- */
-const ALL_FAQS = [...FAQS, ...AGENCY_DASHBOARD_FAQ]
 
 const JSON_LD = graph(
   ...siteNodes,
@@ -104,29 +124,27 @@ const JSON_LD = graph(
     url: SITE,
     description,
     publisher: orgRef,
-    offers: {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'USD',
-      availability: 'https://schema.org/InStock',
-      url: `${SITE}/pricing`,
-      description: 'Free to install — pay only for what runs.',
-    },
+    // No Offer on purpose: no price is published from this page (prices live
+    // on /pricing, and a "$0" offer beside "AI agency CRM" reads as a free CRM).
   },
   {
     '@type': 'HowTo',
     name: 'How to run every client account from one chat with 0nCore',
-    description: 'Install it into your CRM, switch on the clients you manage, then say what you want done.',
+    description: 'Create your account, connect your agency, switch on the clients you manage, then say what you want done.',
     totalTime: 'PT5M',
-    estimatedCost: { '@type': 'MonetaryAmount', currency: 'USD', value: '0' },
     step: [
-      { '@type': 'HowToStep', position: 1, name: 'Install it', text: 'Add 0nCore to your agency. Installing is free and it opens inside the CRM you already use.' },
+      { '@type': 'HowToStep', position: 1, name: 'Create your account', text: 'Create a 0nCore account, then connect your agency on Setup & Keys. It works with the CRM account you already have.' },
       { '@type': 'HowToStep', position: 2, name: 'Switch on your clients', text: 'Choose which sub-accounts 0nCore may act on. Nothing touches an account you have not switched on.' },
       { '@type': 'HowToStep', position: 3, name: 'Say what you want', text: 'Name the clients and the outcome in one sentence. It splits the work per account and prices it.' },
       { '@type': 'HowToStep', position: 4, name: 'Approve it', text: 'Read the plan and the cost, then approve. Every step leaves a receipt against the right client.' },
     ],
   },
-  faqPage(ALL_FAQS),
+  /**
+   * ONE FAQPage for the page: the product questions rendered below. The agency
+   * dashboard keyword FAQs that used to be concatenated in here were removed
+   * with that section (they named the vendor and made claims about it).
+   */
+  faqPage(FAQS),
   /**
    * BreadcrumbList on the ROOT (sxo-s3-hero-spec guardrail 7 — W2 ships with
    * the hero, one deploy, one verification pass).
@@ -140,7 +158,7 @@ const JSON_LD = graph(
 )
 
 const LADDER = [
-  { step: '01', icon: Lock, title: 'Install it', body: 'Add 0nCore to your agency and it opens inside the CRM you already use. Free to install — no seat fee, no minimum.' },
+  { step: '01', icon: Lock, title: 'Create your account', body: 'Create your 0nCore account, then connect your agency on Setup & Keys. It works with the CRM account you already have.' },
   { step: '02', icon: Share2, title: 'Switch on your clients', body: 'Choose which sub-accounts it may act on. Nothing touches an account you have not switched on, and you can switch one off in a click.' },
   { step: '03', icon: Sparkles, title: 'Say what you want', body: 'Name the clients and the outcome in one sentence. It splits the work per account, prices it, and shows you the plan before anything happens.' },
   { step: '04', icon: ImageIcon, title: 'Approve, and it runs', body: 'Every step lands with a receipt against the right client. A step that fails is never billed, and nothing sends to a whole list without you confirming.' },
@@ -148,52 +166,55 @@ const LADDER = [
 
 export default function HomePage() {
   return (
-    <main className="grid-bg grid-anim min-h-screen text-neutral-800">
+    // NO grid-anim. It animated the background of this whole <main> forever and
+    // held the main thread at ~99% at rest (see the header comment). grid-bg is
+    // the same grid, static.
+    <main className="grid-bg min-h-screen text-neutral-800">
       <script {...jsonLdScript(JSON_LD)} />
 
       {/*
-        The hero is FULL-BLEED and dark, so it sits outside the page container
-        rather than inside it. It ends in its own gradient hand-off band, which
-        is the film's Scene 2 whiteout used exactly once — everything below this
-        line is the light page it always was.
+        The hero is a FULL-BLEED black .fx band, so it sits outside the page
+        container rather than inside it. It ends in its own gradient hand-off
+        band to the light page below.
       */}
       <Hero />
 
-      <div className="mx-auto max-w-7xl px-6 py-8 space-y-8">
+      <div className="mx-auto max-w-7xl px-6 py-8">
         {/* The walkthrough. Poster-first so the hero paints before 20 MB does.
-            id="walkthrough" is the hero's secondary CTA target and beat 3's
-            IntersectionObserver anchor — do not rename it without both. */}
+            id="walkthrough" is beat 3's IntersectionObserver anchor
+            (components/home/HeroMotion.tsx) — do not rename it. */}
         <section id="walkthrough" className="scroll-mt-24 py-8">
           <CommandCenterVideo caption="0nCORE running a real agency — the full walkthrough." />
         </section>
+      </div>
 
-        {/* Primary SEO surface: the agency dashboard query cluster. */}
-        <AgencyDashboardSection />
+      {/* Full-bleed black band: one screen for every client account, linking to
+          the agency dashboard guide. Outside the container so the band is
+          edge to edge; FxSection carries .fx itself. */}
+      <AgencyDashboardSection />
 
+      <div className="mx-auto max-w-7xl px-6 py-8 space-y-8">
 
-        {/* ─── Table trap: comparison inside the first viewport region ─── */}
+        {/* ─── What is already set: one column, no us-vs-them (2026-12-12) ─── */}
         <section className="card-hover rounded-2xl border border-neutral-200/70 bg-white p-6 shadow-cascade-sm">
-          <h2 className="text-xl font-semibold text-neutral-900">Opening a new tool, either way</h2>
+          <h2 className="text-xl font-semibold text-neutral-900">What is already set when you open it</h2>
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[520px] border-collapse text-left text-sm">
+            <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-neutral-200/70">
-                  <th scope="col" className="pb-3 pr-4 font-medium text-neutral-500">Step</th>
-                  <th scope="col" className="pb-3 pr-4 font-medium text-neutral-500">Everywhere else</th>
-                  <th scope="col" className="pb-3 font-medium text-[color:var(--brand)]">With 0nCore</th>
+                  <th scope="col" className="pb-3 pr-4 font-medium text-neutral-500">Item</th>
+                  <th scope="col" className="pb-3 font-medium text-neutral-500">With your 0nCore account</th>
                 </tr>
               </thead>
               <tbody className="text-neutral-700">
                 {[
-                  ['Your logo', 'Find it, then upload it again', 'Already there'],
-                  ['Your colours', 'Hunt for the hex codes', 'Already set'],
-                  ['Company details', 'Retype the address', 'Already filled in'],
-                  ['Connected apps', 'Reconnect each one', 'Already connected'],
-                  ['Time to useful', 'Half an hour, if you are lucky', 'Immediately'],
-                ].map(([a, b, c]) => (
+                  ['Your logo', 'Already there'],
+                  ['Your colours', 'Already set'],
+                  ['Company details', 'Already filled in'],
+                  ['Connected apps', 'Already connected'],
+                ].map(([a, c]) => (
                   <tr key={a} className="border-b border-neutral-200/70 last:border-0">
                     <th scope="row" className="py-3 pr-4 font-medium text-neutral-900">{a}</th>
-                    <td className="py-3 pr-4 text-neutral-500">{b}</td>
                     <td className="py-3">{c}</td>
                   </tr>
                 ))}
@@ -207,8 +228,7 @@ export default function HomePage() {
           <div>
             <h2 className="text-xl font-semibold text-neutral-900">It starts boring. Stay with it.</h2>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-neutral-700">
-              The first two are just useful. The fourth is the reason people move their whole
-              business onto it.
+              The first two are just useful. The fourth is where it pays off.
             </p>
           </div>
 
@@ -277,7 +297,12 @@ export default function HomePage() {
         <section className="rounded-xl border border-[color:var(--brand)]/40 bg-white p-8 text-center">
           <h2 className="text-xl font-semibold text-neutral-900">Stop opening thirty accounts a morning.</h2>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-neutral-700">
-            Free to install. You pay only for what actually runs, and nothing runs until you say so.
+            Nothing runs until you approve the plan, and each step shows its cost before you do.
+            Prices are on the{' '}
+            <Link href={PRICING_HREF} className="font-medium text-neutral-900 underline underline-offset-2">
+              pricing page
+            </Link>
+            .
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link

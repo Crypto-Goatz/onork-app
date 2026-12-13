@@ -1,0 +1,380 @@
+/*
+ * /ghl-agency-dashboard — long-form guide styles.
+ *
+ * The .fx kit (app/globals.css) covers heads, pills, cards and steps but has no
+ * prose or table rules, and inline style={{}} is banned in this repo, so the
+ * guide's reading surface lives here. Colours are the .fx tokens; nothing here
+ * animates, nothing uses backdrop-filter, nothing touches an element outside
+ * these classes.
+ */
+
+/* ── Hero ─────────────────────────────────────────────────────────────── */
+.hero {
+  display: grid;
+  gap: clamp(28px, 4vw, 48px);
+}
+
+.heroCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 920px;
+}
+
+.byline {
+  font: 500 13px/1.5 var(--font-mono), ui-monospace, monospace;
+  color: #a3a3a3;
+}
+
+.intro {
+  font-size: clamp(18px, 1.6vw, 21px);
+  line-height: 1.6;
+  color: #e5e5e5;
+  max-width: 760px;
+  text-wrap: pretty;
+}
+
+.answer {
+  max-width: 760px;
+  padding: 22px 24px;
+  border-radius: 18px;
+  border: 1px solid rgba(126, 217, 87, 0.35);
+  background: #0c0d0c;
+  box-shadow: 0 0 40px rgba(126, 217, 87, 0.08);
+}
+
+.answerLabel {
+  font: 600 12px/1.4 var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7ed957;
+  margin-bottom: 10px;
+}
+
+.answerText {
+  font-size: 17px;
+  line-height: 1.65;
+  color: #f5f5f5;
+}
+
+.verified {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #a3a3a3;
+}
+
+.figure {
+  margin: 0;
+}
+
+.heroImage {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.caption {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #a3a3a3;
+}
+
+/* ── On this page ─────────────────────────────────────────────────────── */
+.toc {
+  max-width: 920px;
+}
+
+.tocTitle {
+  font: 600 12px/1.4 var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #a3a3a3;
+  margin-bottom: 12px;
+}
+
+.tocList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 8px 24px;
+}
+
+.tocList a {
+  color: #e5e5e5;
+  font-size: 15px;
+  line-height: 1.45;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(126, 217, 87, 0.25);
+}
+
+.tocList a:hover,
+.tocList a:focus-visible {
+  color: #7ed957;
+  border-bottom-color: #7ed957;
+}
+
+/* ── Prose ────────────────────────────────────────────────────────────── */
+.prose {
+  max-width: 780px;
+  color: #d4d4d4;
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+.prose > * + * {
+  margin-top: 18px;
+}
+
+.prose h3 {
+  margin-top: 36px;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+
+.prose strong {
+  color: #fff;
+  font-weight: 600;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.3em;
+}
+
+.prose ul {
+  list-style: disc;
+}
+
+.prose ol {
+  list-style: decimal;
+}
+
+.prose li + li {
+  margin-top: 8px;
+}
+
+.prose li::marker {
+  color: #7ed957;
+}
+
+.prose a,
+.link {
+  color: #7ed957;
+  text-decoration: underline;
+  text-decoration-color: rgba(126, 217, 87, 0.45);
+  text-underline-offset: 3px;
+}
+
+.prose a:hover,
+.link:hover {
+  text-decoration-color: #7ed957;
+}
+
+.prose code {
+  font: 500 0.9em var(--font-mono), ui-monospace, monospace;
+  color: #e5e5e5;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+
+.wide {
+  margin-top: 28px;
+}
+
+/* ── Tables (plain HTML, scrollable on phones) ────────────────────────── */
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 18px;
+  background: #070807;
+}
+
+.tableWrap:focus-visible {
+  outline: 2px solid #8cf04f;
+  outline-offset: 3px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #d4d4d4;
+}
+
+.tableWide {
+  min-width: 860px;
+}
+
+.tableMid {
+  min-width: 620px;
+}
+
+.table caption {
+  caption-side: top;
+  text-align: left;
+  padding: 16px 18px 6px;
+  font-size: 13px;
+  color: #a3a3a3;
+}
+
+.table th,
+.table td {
+  padding: 14px 18px;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.table thead th {
+  border-top: 0;
+  font: 600 12px/1.4 var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #a3a3a3;
+  background: #0c0d0c;
+}
+
+.table tbody th {
+  color: #fff;
+  font-weight: 600;
+}
+
+.table a {
+  color: #7ed957;
+  text-decoration: underline;
+  text-decoration-color: rgba(126, 217, 87, 0.45);
+  text-underline-offset: 3px;
+}
+
+/* ── Two-column blocks ────────────────────────────────────────────────── */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+  margin-top: 28px;
+}
+
+/* ── FAQ ──────────────────────────────────────────────────────────────── */
+.faq {
+  max-width: 860px;
+  margin: 0;
+}
+
+.faqItem {
+  padding: 22px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.faqItem:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.faqQ {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff;
+}
+
+.faqA {
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 1.7;
+  color: #c4c4c4;
+}
+
+/* ── Sources ──────────────────────────────────────────────────────────── */
+.sources {
+  list-style: decimal;
+  padding-left: 1.3em;
+  max-width: 860px;
+  color: #d4d4d4;
+  font-size: 15.5px;
+  line-height: 1.6;
+}
+
+.sources li + li {
+  margin-top: 14px;
+}
+
+/* Footnote targets (#source-*) clear the fixed 64 px header. */
+.sources li {
+  scroll-margin-top: 80px;
+}
+
+.sources li::marker {
+  color: #7ed957;
+}
+
+.sourceMeta {
+  display: block;
+  margin-top: 2px;
+  font-size: 13.5px;
+  color: #a3a3a3;
+}
+
+.disclaimer {
+  margin-top: 32px;
+  max-width: 860px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 14px;
+  line-height: 1.6;
+  color: #a3a3a3;
+}
+
+/* ── Closing CTA ──────────────────────────────────────────────────────── */
+.ctaGrid {
+  display: grid;
+  gap: 32px;
+  align-items: center;
+}
+
+@media (min-width: 900px) {
+  .ctaGrid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+
+.includes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: #e5e5e5;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.includes li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.includes svg {
+  flex: none;
+  margin-top: 3px;
+  color: #7ed957;
+}
+
+.related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}

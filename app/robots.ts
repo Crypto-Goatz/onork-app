@@ -9,6 +9,17 @@ const PRIVATE = [
   '/api/',
   '/auth/',
   '/admin/',
+  // Signed-in app surfaces and /checkout (2026-12-12). No trailing
+  // slash on purpose: '/crm' blocks the bare path and everything under it,
+  // where '/crm/' would leave '/crm' itself open. No public route starts with
+  // any of these prefixes. /signup and /login stay crawlable.
+  '/crm',
+  '/hub',
+  '/vault',
+  '/portal',
+  '/profile',
+  '/checkout',
+  '/onboarding',
 ]
 
 export default function robots(): MetadataRoute.Robots {

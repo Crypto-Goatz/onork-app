@@ -5,6 +5,14 @@
 > **Stack:** Next.js 16 App Router · Tailwind CSS · shadcn/ui · Lucide React.
 > **Mood:** premium developer tool — Linear / Vercel dashboard / Raycast.
 > **Mode:** dark only, always. No light mode. No theme toggle.
+>
+> **Two surfaces (2026-12-12).** §1–§16 govern the **signed-in dashboard**
+> (`/dashboard`, `/console`, `/crm`, `/welcome`, app.0ncore.com …). The **public
+> marketing surface** of 0ncore.com follows **§17 Marketing surface (0n3 look)**:
+> black `#000`, neon `#7ed957`, Barlow Condensed uppercase section heads, pill
+> buttons with a green glow. Where §17 and §1–§16 disagree on a marketing page,
+> §17 wins; on the dashboard, §1–§16 win. The §15 bans apply to the dashboard
+> only, except the ones §17 repeats.
 
 This file is the source of truth. The hard rules in `CLAUDE.md` ("Design system
 is fixed: bg `#0d1117`, accent `#6EE05A`, Lucide only, no inline styles, no CSS
@@ -519,6 +527,13 @@ Never show a spinner where a skeleton would be more honest about layout.
 
 Anything in this section breaks the design system. Treat as a lint rule.
 
+> **Scope: the signed-in dashboard.** On the public marketing surface (§17) the
+> rules on colour (#000 / #7ed957), uppercase, glow, `rounded-full` pills, the
+> gradient on the hero H1's second line and 22 px card radii are replaced by
+> §17. Lucide-only, no emoji icons, and no mixing icon libraries still apply
+> everywhere. §17 adds its own bans (no backdrop-filter, no full-screen
+> canvas/WebGL, nothing large animating at rest).
+
 - ❌ Emoji as a state, action, or navigation icon (Lucide only).
 - ❌ Inline `style={{}}`. Tailwind utilities only.
 - ❌ Light mode of any kind. No theme toggle.
@@ -552,6 +567,176 @@ Before you ship a new page or surface:
 - [ ] No emoji icons in the diff.
 - [ ] CRO9 embed mounted (Critical Rule #7 — see SXO-CRO9-Master-Playbook).
 - [ ] Page copy reviewed against SXO standard (Critical Rule #8).
+
+---
+
+## 17. Marketing surface (0n3 look)
+
+> Added 2026-12-12. Owner direction: give 0ncore.com's public pages the 0n3.app
+> look — "at a fraction of its cost". Values are copied from 0n3.app's public
+> black theme (`0n3/web/src/Front.jsx`, CSS ~lines 398–710) and its logo
+> animation (`0n3/web/src/Building.jsx`, `0n3/web/src/styles.css` 741–780), not
+> re-derived. The CSS is the `.fx` block at the end of `app/globals.css`; the
+> components are `components/fx/*`.
+
+### 17.1 Scope and how a page opts in
+
+- Wrap the page in `<main className="fx">`, or build it from `<FxSection>`
+  bands (each band carries `.fx` itself). Nothing in the block touches `:root`,
+  `body` or an element selector, so the dashboard is unchanged.
+- The `.fx` rules are **unlayered** (they must beat the unlayered
+  `h1…h6 { font-family: var(--font-display) }`). Consequence: a Tailwind
+  utility on the **same property** loses to an `fx-*` class. Use utilities for
+  layout (margin, width, grid placement); take colour, type, radius and glow
+  from the `fx-*` class.
+- Inline `style={{}}` is still out, except to set a CSS custom property.
+
+### 17.2 Tokens (`.fx`)
+
+| Token | Value | Use |
+|---|---|---|
+| `--fx-bg` | `#000` | page and band background |
+| `--fx-bg2` | `#070807` | alternate band (`tone="alt"`) |
+| `--fx-card` | `#0c0d0c` | flat card; gradient cards run `#0f110f → #090a09` |
+| `--fx-line` | `rgba(255,255,255,.09)` | every hairline and card border |
+| `--fx-ink` | `#f5f5f5` | body text (headings `#fff`) |
+| `--fx-muted` | `#a3a3a3` | lead, card body, notes |
+| `--fx-neon` | `#7ed957` | the one green: buttons, kicker, icons, dots |
+| `--fx-neon-hover` | `#94ea6c` | neon button hover |
+| `--fx-lime` | `#8cf04f` | headline second line only (+ `text-shadow 0 0 40px rgba(126,217,87,.25)`) |
+| `--fx-deep` | `#408b1f` | green text on a white card (`.fx-form`) |
+| `--fx-ease` | `cubic-bezier(.16,1,.3,1)` | reveals |
+
+Other fixed values: container 1360 px with `max(20px, safe-area)` side padding;
+section padding `clamp(72px,10vw,128px)`; grid 56 px at `rgba(255,255,255,.04)`
+with a green bloom at the top; radii — pills 999 px, cards 22 px, steps 18 px,
+icon tiles 16 px, the white sign-up card 28 px.
+
+**Green.** Marketing pages use `#7ed957` (the 0n3 brand file
+`0n3/web/public/brand/0n-tokens.css` says 0nCore and 0n3 share it, and shipped
+onork-app code already used it 1,358 times against 718 for `#6EE05A`). The
+dashboard keeps `#6EE05A` / `#16a34a` until the owner rules on a single green.
+
+### 17.3 Type
+
+| Role | Face | Spec | Class |
+|---|---|---|---|
+| Section head | Barlow Condensed 800 (`--font-barlow`, next/font, static weights 700/800) | uppercase, line-height .92, `clamp(44px,6.4vw,92px)`; `sm` 30–48 px, `xl` 52–124 px; phones `clamp(40px,12vw,64px)` | `.fx-h`, second line `.fx-h-g` |
+| Hero H1 | Inter 800 | `clamp(38px,6.2vw,76px)`, tracking −.04em, line-height 1; second line in the gradient `120deg #7ed957 10%, #c4f5a8 50%, #5fd3c8 90%` | `.fx-h1`, `.fx-grad` |
+| Kicker | JetBrains Mono 600 12 px (0n3 uses Roboto Mono; same role, no extra font) | uppercase, tracking .2em, neon, led by a 26 px glowing rule | `.fx-kicker` |
+| Lead | Inter | `clamp(17px,1.5vw,20px)`, line-height 1.6, `#a3a3a3`, max 640 px | `.fx-lead` |
+| Eyebrow chip | mono 500 12.5 px | tinted green pill | `.fx-eyebrow` |
+
+Uppercase is CSS only — write headings in sentence case. A product name inside
+an uppercase head keeps its casing with `<span className="fx-brand">0nCore</span>`.
+Gradient text is allowed on the hero H1's second line and nowhere else.
+
+### 17.4 Components (`components/fx`, all server components)
+
+| Component | Props |
+|---|---|
+| `FxSection` | `children`, `id?`, `tone?: 'black'\|'alt'\|'grid'\|'depth'` (default black), `padding?: 'normal'\|'tight'\|'none'`, `border?: boolean` (true), `wrap?: boolean` (true; false for full-bleed), `as?: 'section'\|'div'\|'header'\|'footer'\|'aside'`, `labelledBy?`, `className?`, `wrapClassName?` |
+| `FxSectionHead` | `kicker?`, `line1`, `line2?`, `as?` (h2), `size?`, `headingId?`, `lead?`, `align?: 'left'\|'center'`, `className?`, `children?` |
+| `FxKicker` | `children`, `as?: 'p'\|'span'\|'div'`, `id?`, `className?` |
+| `FxHeading` | `line1`, `line2?`, `as?: 'h1'\|'h2'\|'h3'\|'p'`, `variant?: 'display'\|'hero'`, `size?: 'sm'\|'md'\|'xl'`, `id?`, `className?` |
+| `FxPill` | `href`, `children`, `variant?: 'neon'\|'ghost'`, `size?: 'sm'\|'md'\|'lg'`, `arrow?`, `cro9Label?`, `prefetch?`, `className?`, plus any `<a>` attribute. Always a link (next/link inside, `<a>` for external/mailto/tel). |
+| `FxCtaRow` | `secondary?` (true), `note?` (false), `size?: 'md'\|'lg'`, `align?`, `cro9Prefix?`, `className?`. Label, href and note come only from `lib/offer.ts`. |
+| `FxCard` | `title?`, `titleAs?`, `icon?` (Lucide element), `children?`, `footer?`, `href?` (whole card a link — then no links inside), `as?: 'div'\|'article'\|'li'`, `reveal?`, `cro9Label?`, `id?`, `className?` |
+| `FxSteps` | `steps: { title, body?, key? }[]`, `columns?: 'auto'\|1\|2\|3\|4`, `start?`, `titleAs?`, `reveal?`, `aria-label?`, `className?` |
+| `LogoBuild` | `size?` (96), `animate?` (true), `loop?` (true), `label?` ('0nCore'), `decorative?`, `className?` |
+| `FxArm` | none — already rendered in `<head>` by `app/layout.tsx` for the marketing host |
+
+CSS-only helpers with no component: `.fx-lead`, `.fx-note`, `.fx-eyebrow`,
+`.fx-ic`, `.fx-dot` (live dot), `.fx-split` / `.fx-split-art` / `.fx-split-copy`
+(copy beside full-bleed art), `.fx-form` (white sign-up card on black),
+`.fx-grid` / `.fx-depth` / `.fx-alt` backgrounds, `.fx-rv` (scroll reveal).
+
+**Buttons never overflow.** Pills have a `min-height` (40 / 44 / 56 px), never
+a fixed height; labels wrap with `text-wrap: balance` and
+`overflow-wrap: anywhere`; under 640 px a `.fx-cta` row stacks full width.
+
+### 17.5 Sign-up CTAs and the advertising terms
+
+Every sign-up button reads its label and href from **`lib/offer.ts`**
+(`SIGNUP_CTA` "Create your account" → `SIGNUP_HREF` `/signup`; the second
+button is `SECONDARY_CTA` "See how it works" → `/ghl-agency-dashboard`). Use
+`<FxCtaRow />`. Owner ruling 2026-12-12, "free app, paid CRM": the free sign-up
+is the 0nCore app, its AI command layer, 0n3 and 0nTask, inside a CRM the
+agency already has; the agency's own CRM account comes only with a paid plan
+of $97/mo or more. Therefore on any marketing page:
+
+- never "free CRM", "free forever", "$0", a CRM price under $97, a free CRM
+  trial, or a lifetime deal that includes the CRM;
+- the only CRM price sentence allowed beside a sign-up button is
+  `CRM_PLAN_NOTE`, verbatim; any other price lives on `/pricing`;
+- 0nCore is an app that works **inside** the agency's existing CRM account —
+  no "alternative", "switch", "replace", "better than", no us-vs-them table,
+  no vendor screenshots, logos, brand colours, and never "Powered by" the
+  vendor. The vendor's name appears only on `/ghl-agency-dashboard`.
+
+### 17.6 Motion rules (each one is a measured failure)
+
+1. **No `backdrop-filter`, no full-screen canvas or WebGL.** The header's
+   `backdrop-blur-xl` is gone (opaque `bg-black/95`). rocketopp.com froze at
+   10.9 fps with 98 backdrop-filters and a hidden canvas; 0n3.app's three.js
+   hero measured 1.6 fps on a software renderer.
+2. **Nothing on a large area animates at rest.** The old home page animated
+   the background of the whole `<main>` (`grid-anim`): 5.8 fps and ~99% main
+   thread at rest, 60 fps with that one rule off (headless Chromium, software
+   renderer, 2026-12-12). `.fx-grid` is static. Do not use `components/bg/*`,
+   `animated-grid.tsx` or `animated-connectors.tsx` on these pages. Allowed
+   loops are small: `LogoBuild` (9 rects), `.fx-dot`.
+3. **Every loop is off under `prefers-reduced-motion`.** The `.fx` reduce block
+   sets `animation-iteration-count: 1` and `animation: none` on every `.fx`
+   loop. (The global block in `globals.css` only shortens durations to
+   0.01 ms, which leaves an infinite loop spinning.)
+4. **Copy is in the server HTML and visible without JavaScript; motion exists
+   only under `html.fx-armed`.** `FxArm` adds that class from `<head>` before
+   first paint, and only when the visitor allows motion. No JS, reduced
+   motion, a crawler, a failed script → the finished page. Never start content
+   hidden and reveal it with a script.
+
+**Scroll reveal (`.fx-rv`)** is pure CSS: a scroll-driven animation
+(`animation-timeline: view()`, range `entry 0% → entry 100%`) inside
+`@supports`, under `html.fx-armed`. Where the browser lacks scroll-driven
+animations the element is simply visible. It animates the `translate` property,
+so a card's hover lift still works. Put it on **short elements only** (a card, a
+step, a head) — the reveal completes when the element has fully entered the
+screen, so a whole section would stay half-faded while being read. Nodes
+injected later (e.g. by the CRO9 living-page engine) are fine: nothing has to
+observe them.
+
+Durations: hovers .15–.3 s; reveals follow scroll; `LogoBuild` 6 s (collapse,
+tiles pop along the snake, wire draws and lights each tile, glow, hold the
+finished mark). `LogoBuild` is static by default — the SVG's own fills are the
+finished mark and frame 0% is that same mark, so arming never flashes an empty
+box. `loop={false}` builds once and holds.
+
+### 17.7 Art (`public/fx/`)
+
+Copied unchanged from `0n3/web/public/brand/site/` (all webp, under 250 KB):
+
+| File | Size | Shows |
+|---|---|---|
+| `desk.webp` | 1600×894, 57 KB | desk monitor with the 0NCORE logo and green "verified execution receipt" cards |
+| `phone.webp` | 900×1536, 68 KB | 0NCORE-branded phone, black and neon (used in the footer) |
+| `cubes.webp` | 1100×1271, 47 KB | the 3×3 mark in glass cubes (top-left three white, six neon) |
+| `servers.webp` | 1600×894, 99 KB | server room with 0NCORE screens and a 0NCORE box; two AI-rendered people at the desk — art, not a team photo or a customer: never caption it as either |
+
+Serve with `width`/`height` set (CLS 0) and `loading="lazy"` below the fold.
+Plain `<img>` is fine: they are already small webp, and `next/image` would add
+optimisation cost for no gain.
+
+### 17.8 Checklist for a marketing page
+
+- [ ] `<main className="fx">` or `FxSection` bands; no `#0d1117` / white grid shell.
+- [ ] Section heads via `FxSectionHead` / `FxHeading` (sentence case in the source).
+- [ ] Sign-up buttons via `FxCtaRow` (or `FxPill` fed from `lib/offer.ts`); no CRM price except `CRM_PLAN_NOTE`.
+- [ ] No `backdrop-blur`, `backdrop-filter`, canvas, WebGL, or animated background.
+- [ ] Every new loop is small, scoped under `html.fx-armed`, and listed in the reduced-motion block.
+- [ ] `.fx-rv` only on short elements.
+- [ ] Images have `width`/`height`; art is decorative (`alt=""`) unless it carries information.
+- [ ] CRO9: pills carry `cro9Label` (snake_case) or `FxCtaRow cro9Prefix`.
 
 ---
 

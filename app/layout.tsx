@@ -28,14 +28,16 @@ import { cookies, headers } from 'next/headers';
 import type { Metadata } from "next";
 import "./globals.css";
 import "./jampack.css";
-import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { Barlow_Condensed, Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { Providers } from "@/components/providers";
 import { PublicNavWrapper } from "@/components/public-nav-wrapper";
 import { VoiceAIFloatingButton } from "@/components/voice-ai-floating";
-import { LaunchBanner, LAUNCH_BANNER_COOKIE } from "@/components/launch-banner";
 import { GroqBanner } from "@/components/GroqBanner";
+import { FxArm } from "@/components/fx/FxArm";
 import SiteBreadcrumbJsonLd from "@/components/seo/SiteBreadcrumbJsonLd";
+import { trackerBootScript } from "@/lib/analytics/boot-script";
+import { GA4_MEASUREMENT_ID } from "@/lib/analytics/config";
 
 // Per docs/0n-design-system.md §2 — Inter as font-sans, JetBrains Mono as font-mono.
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
@@ -44,6 +46,12 @@ const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", displ
 // Scoped by variable rather than applied to body, so the rest of the site keeps
 // Inter and nothing else repaints.
 const grotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-grotesk", display: "swap" });
+// Barlow Condensed is the marketing surface's section-headline face (the 0n3
+// look, .fx-h in globals.css). A STATIC family, so the weight list is required —
+// leaving it out is the Turbopack build break the rocketopp.com port hit with a
+// variable font. Only 700/800 are used. Exposed as --font-barlow, never applied
+// to body: --font-display is already Inter and the dashboard must not change.
+const barlow = Barlow_Condensed({ subsets: ["latin"], weight: ["700", "800"], variable: "--font-barlow", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.0ncore.com"),
@@ -61,7 +69,11 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "0nCore — One Brain. Every Service. Zero Limits.",
-    description: `${capSentence("AI-powered CRM")} Automations builder, voice AI, course generator, app/site builder, SaaS factory, agentic generator. Free tier. Live now.`,
+    // "Free tier." was removed from this and the twitter description on
+    // 2026-12-12: beside "AI-powered CRM" it read as a free CRM, which the
+    // owner's "free app, paid CRM" ruling and the CRM reseller terms forbid.
+    // The offer wording lives in lib/offer.ts.
+    description: `${capSentence("AI-powered CRM")} Automations builder, voice AI, course generator, app/site builder, SaaS factory, agentic generator. Live now.`,
     url: "https://www.0ncore.com",
     siteName: "0nCore",
     type: "website",
@@ -75,7 +87,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "0nCore — One Brain. Every Service. Zero Limits.",
-    description: `${capSentence("AI-powered CRM")} Free tier. Live now.`,
+    description: `${capSentence("AI-powered CRM")} Live now.`,
     images: ["/og-image.png"],
   },
   keywords: ["AI CRM", "AI automation", "MCP server", "0nMCP", "voice AI", "course generator", "CRM marketplace", "business automation", "AI assistant", "workflow builder", "agentic AI"],
@@ -97,17 +109,21 @@ export default async function RootLayout({
   // client-side would paint one edge and snap to the other, every navigation.
   const sidebarSide = (await cookies()).get('oc_sidebar_side')?.value === 'left' ? 'left' : 'right'
 
-  // Read server-side so the launch banner's first render is already the right
-  // one. It used to decide from localStorage in an effect, which meant it
-  // appeared AFTER hydration and pushed the whole page down — the only layout
-  // shift on the marketing site. See components/launch-banner.tsx.
-  const launchBannerDismissed = (await cookies()).get(LAUNCH_BANNER_COOKIE)?.value === '1'
+  // The launch banner ("0nCore is live. v4.10 ships …") was removed 2026-12-12:
+  // launch-era copy, a "Start free" button that predates the free-app/paid-CRM
+  // offer, and the only thing on the marketing site that ever shifted layout.
+  // Sign-up wording now comes from lib/offer.ts; nothing replaces the strip.
 
   return (
+    // suppressHydrationWarning: inline pre-paint scripts add classes to <html>
+    // before React hydrates (fx-armed from FxArm below, hero-armed and the beat
+    // classes from the home hero). This silences the attribute mismatch for the
+    // <html> element ONLY — children are still checked.
     <html
       lang="en"
       data-sidebar-side={sidebarSide}
-      className={cn("dark font-sans", inter.variable, mono.variable)}
+      className={cn("dark font-sans", inter.variable, mono.variable, barlow.variable)}
+      suppressHydrationWarning
     >
       <head>
         {/* PWA */}
@@ -118,75 +134,36 @@ export default async function RootLayout({
         <meta name="apple-mobile-web-app-title" content="0nCore" />
         <link rel="apple-touch-icon" href="/favicon.png" />
         <meta name="mobile-web-app-capable" content="yes" />
-        {/* Fonts loaded via next/font (Inter + JetBrains Mono) — no stylesheet needed */}
-        <script async src="https://www.googletagmanager.com/gtag/js?id=G-BE81T6STW6" />
-        <script dangerouslySetInnerHTML={{ __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-BE81T6STW6');` }} />
+        {/* Fonts loaded via next/font (Inter, JetBrains Mono, Barlow Condensed) — no stylesheet needed */}
+        {/* Arms the marketing motion layer before first paint (adds html.fx-armed
+            unless the visitor prefers reduced motion). Marketing host only; the
+            class persists across client-side navigation. See components/fx/FxArm.tsx. */}
+        {!isAppHost && <FxArm />}
+        <script async src={`https://www.googletagmanager.com/gtag/js?id=${GA4_MEASUREMENT_ID}`} />
+        <script dangerouslySetInnerHTML={{ __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA4_MEASUREMENT_ID}');` }} />
         <script dangerouslySetInnerHTML={{ __html: `document.documentElement.setAttribute('data-theme','dark')` }} />
         <script src="https://api.rocketclients.com/js/external-tracking.js" data-tracking-id="tk_f9c5376df66c45e69941dd3f3bbe22a2" async />
         {/* Quora Conversion Pixel */}
         <script dangerouslySetInnerHTML={{ __html: `!function(q,e,v,n,t,s){if(q.qp)return;n=q.qp=function(){n.qp?n.qp.apply(n,arguments):n.queue.push(arguments)};n.queue=[];t=document.createElement(e);t.async=!0;t.src=v;s=document.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,'script','https://a.quora.com/qevents.js');qp('init','ec66803919f947b8368908ed792c882b');qp('track','ViewContent');` }} />
         {/*
-          Detect & Refine tracker — Phase 1 grader. Click → session →
-          engagement signals to dr_clicks/dr_sessions/dr_ai_scores in
-          pwujhhmlrtxjmjzyttwn (same DB as everything else here). Third
-          family install after 0nmcp.com and jaxspot-app.vercel.app.
-        */}
-        <script
-          src="https://rocketpost.co/cro9.js"
-          data-account-id="acct_c48453c3b54655"
-          async
-        />
-        {/*
-          Detect & Refine, this site's own tracker.
-          Served from /api/dr/script/[siteId] on this domain, so it is
-          first-party: no cross-origin request, nothing for a tracking blocker
-          to recognise by hostname, and the config (siteId, domain, endpoint) is
-          baked in server-side rather than passed as data-attributes that can
-          drift from the site it is installed on.
+          ONE MARKETING TRACKER: the cro9.com product tracker (2026-12-12).
 
-          Root layout, so it is on EVERY page including the marketing pages and
-          the app shell — which is the point, since the value is in seeing the
-          whole journey rather than one surface.
-        */}
-        {/*
-          ORIGIN-RELATIVE, and the paragraph above is why. It claimed
-          "first-party: no cross-origin request, nothing for a tracking blocker
-          to recognise by hostname" while hardcoding https://www.0ncore.com —
-          true on the marketing host, false on app.0ncore.com, which shares this
-          root layout. Every app page was making the exact cross-origin request
-          the design set out to avoid, to a host that serves byte-identical
-          bytes (verified: /api/dr/script/… answers 200 on both). Two hosts for
-          one origin is the disease that already cost us every extension sign-in
-          in a CORS preflight; this is the same shape, caught before it earned
-          an incident name.
-        */}
-        <script
-          src="/api/dr/script/dr_0ncore_com_4wdui5.js"
-          async
-        />
-        {/*
-          CRO9 embed analytics — the flagship's own install (AUDIT C1).
+          Three home-grown trackers used to load here — rocketpost.co/cro9.js,
+          /api/dr/script/dr_0ncore_com_4wdui5.js and /api/cro9/script/0ncore.js —
+          and for the same 28 days they counted 272, 774 and 699 sessions
+          against GA4's 295. None filtered crawlers (58% and 71% of two of them
+          were declared bots), the embed had no visitor id, and all three ran on
+          app.0ncore.com and Vercel previews too. They are gone; GA4 above stays
+          as the independent check.
 
-          Detect & Refine above grades TRAFFIC QUALITY (is this click real).
-          CRO9 measures ON-PAGE BEHAVIOUR — pageview, scroll depth, click
-          targets, time on page, exit intent — and feeds lib/cro9/engine.ts.
-          Different question, different table; not a second copy of D&R.
-
-          Slug is `0ncore`, which is the slug the server-side conversion events
-          already write to cro9_events. One site key for one site: pick a second
-          and the browser funnel and the conversions it produced stop being the
-          same site in every report that joins them.
-
-          Served from this domain, so the config (slug, domain-lock, endpoint)
-          is baked in server-side rather than passed as data-attributes that can
-          drift from the site they are installed on.
+          The boot script (lib/analytics/boot-script.ts) loads
+          https://www.cro9.com/cro9-tracker.js for site row fafb9882… only on
+          www.0ncore.com / 0ncore.com and never on signed-in pages, writes the
+          first-party touch cookie that attributes sign-ups, and forwards the
+          hero's window.cro9() beat markers to the tracker. Not rendered at all
+          on the app host.
         */}
-        {/* Origin-relative for the same reason as D&R above — "served from this
-            domain" was only true on one of the two hosts this layout serves. */}
-        <script
-          src={`/api/cro9/script/${process.env.NEXT_PUBLIC_CRO9_SITE_ID || '0ncore'}.js`}
-          async
-        />
+        {!isAppHost && <script dangerouslySetInnerHTML={{ __html: trackerBootScript() }} />}
       </head>
       <body className="antialiased min-h-screen">
         <Providers isAppHost={isAppHost}>
@@ -207,7 +184,6 @@ export default async function RootLayout({
             {/* BreadcrumbList for every marketing page — site only, since the
                 app host has no public URLs worth a breadcrumb. */}
             <SiteBreadcrumbJsonLd />
-            <LaunchBanner initiallyDismissed={launchBannerDismissed} />
             <GroqBanner />
             <PublicNavWrapper />
           </>

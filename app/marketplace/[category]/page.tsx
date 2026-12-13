@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
 import { Check } from 'lucide-react'
 import { CATEGORIES, ADDONS, PUBLIC_ADDON_COUNT, getAddonsByCategory, getCategoryBySlug } from '@/lib/marketplace-data'
 import { isOwner } from '@/lib/owner'
@@ -14,19 +15,22 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ category: string }> }): Promise<Metadata> {
   const { category } = await params
+  // Titles are absolute: the layout template would otherwise append a second " · 0nCore".
   if (category === 'all') {
     return {
-      title: 'All Add-ons — 0nCore Marketplace',
+      title: { absolute: 'All Add-ons — 0nCore Marketplace' },
       description: `Browse all ${PUBLIC_ADDON_COUNT} AI-powered add-ons for your CRM. Social automation, voice AI, payments, analytics, and more.`,
+      alternates: { canonical: 'https://www.0ncore.com/marketplace/all' },
     }
   }
   const cat = getCategoryBySlug(category)
   if (!cat) {
-    return { title: '0nCore Marketplace' }
+    return { title: { absolute: '0nCore Marketplace' }, robots: { index: false, follow: false } }
   }
   return {
-    title: `${cat.name} Add-ons — 0nCore Marketplace`,
+    title: { absolute: `${cat.name} Add-ons — 0nCore Marketplace` },
     description: `${cat.description} ${cat.count} add-ons available.`,
+    alternates: { canonical: `https://www.0ncore.com/marketplace/${cat.slug}` },
     openGraph: {
       title: `${cat.name} Add-ons — 0nCore Marketplace`,
       description: cat.description,
@@ -42,6 +46,9 @@ export default async function CategoryPage({ params }: { params: Promise<{ categ
   const { category } = await params
   const isAll = category === 'all'
   const cat = isAll ? null : getCategoryBySlug(category)
+  // A real 404 (2026-12-12): an unknown category used to render an empty
+  // "Category" page with a 200 — an indexable soft 404 at any URL.
+  if (!isAll && !cat) notFound()
   // The owner sees internal tooling in the grid; nobody else does. Resolved
   // per request, so this page can no longer be statically shared between a
   // visitor and the owner.
@@ -161,7 +168,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ categ
                 <h4 className="mb-1.5 text-sm font-bold">Need help choosing?</h4>
                 <p className="mb-3 text-xs leading-relaxed text-white/45">Tell us about your business and we will recommend the right add-ons.</p>
                 <a
-                  href="mailto:mike@rocketopp.com"
+                  href="/contact"
                   className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#7ed957]/20 bg-[#7ed957]/10 px-4 py-2 text-xs font-semibold text-[#7ed957] no-underline transition-colors hover:bg-[#7ed957]/15"
                 >Contact Us</a>
               </div>

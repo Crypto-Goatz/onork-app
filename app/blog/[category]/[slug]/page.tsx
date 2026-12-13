@@ -1,23 +1,50 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
 import { getPost, getPostContent, getPublishedPosts, getCategory } from '@/lib/blog/data'
+import { keeperFor, withoutDuplicates } from '@/lib/blog-dedupe'
+import { CRM_PLAN_NOTE, SIGNUP_CTA, SIGNUP_HREF } from '@/lib/offer'
+import CATALOG from '@/lib/catalog-count.json'
+
+/**
+ * The counts in the closing CTA are DERIVED (lib/catalog-count.json, measured
+ * on every build, rounded down), never typed: this line used to say "1,554
+ * tools. 96 services." while the footer measured 1,319 across 106.
+ */
+const CTA_COUNTS = CATALOG.ok
+  ? `${CATALOG.capabilitiesDisplay!.toLocaleString()}+ capabilities across ${CATALOG.servicesDisplay}+ services. One AI brain.`
+  : 'One AI brain for every service you connect.'
 
 export const revalidate = 3600
 
+// Duplicates are not pre-rendered: they render on first request only to 308 to
+// their keeper (lib/blog-dedupe.json), so the redirect is a real HTTP redirect.
 export async function generateStaticParams() {
-  const posts = await getPublishedPosts()
+  const posts = withoutDuplicates(await getPublishedPosts())
   return posts.map(p => ({ category: p.categorySlug, slug: p.slug }))
+}
+
+/**
+ * A post the cron wrote again under a new title permanently redirects to the
+ * one post kept for that topic. Called from both generateMetadata and the page
+ * so neither renders the duplicate's own title or canonical.
+ */
+async function redirectIfDuplicate(slug: string): Promise<void> {
+  const keeper = keeperFor(slug, await getPublishedPosts())
+  if (keeper) permanentRedirect(`/blog/${keeper.categorySlug}/${keeper.slug}`)
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ category: string; slug: string }> }): Promise<Metadata> {
   const { category, slug } = await params
+  await redirectIfDuplicate(slug)
   const post = await getPost(category, slug)
   if (!post) return { title: 'Post Not Found' }
   const description = post.metaDescription || post.excerpt || undefined
   const url = `https://www.0ncore.com/blog/${post.categorySlug}/${post.slug}`
   return {
-    title: `${post.title} — 0nCore Blog`,
+    // The root layout appends " · 0nCore". A title that already names the
+    // brand is used as-is so the brand never appears twice.
+    title: /0ncore/i.test(post.title) ? { absolute: post.title } : post.title,
     description,
     openGraph: {
       title: post.title, description: description || '',
@@ -80,6 +107,7 @@ function inline(text: string): string {
 
 export default async function BlogPostPage({ params }: { params: Promise<{ category: string; slug: string }> }) {
   const { category, slug } = await params
+  await redirectIfDuplicate(slug)
   const post = await getPost(category, slug)
   if (!post) notFound()
 
@@ -104,7 +132,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ categ
     <div style={{ background: '#020810', color: '#fff', minHeight: '100vh' }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
-      <nav style={{ position: 'sticky', top: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'clamp(10px, 2vw, 14px) clamp(16px, 4vw, 32px)', background: 'rgba(2,8,16,0.85)', backdropFilter: 'blur(16px)', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+      <nav style={{ position: 'sticky', top: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'clamp(10px, 2vw, 14px) clamp(16px, 4vw, 32px)', background: 'rgba(2,8,16,0.96)', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
         <Link href="/" style={{ textDecoration: 'none' }}><img src="/brand/0ncore-logo-dark.png" alt="0nCore" style={{ height: 28, objectFit: 'contain' }} /></Link>
         <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
           <Link href="/blog" style={{ fontSize: 13, color: '#7ed957', textDecoration: 'none', fontWeight: 600 }}>Blog</Link>
@@ -160,12 +188,17 @@ export default async function BlogPostPage({ params }: { params: Promise<{ categ
         <div dangerouslySetInnerHTML={{ __html: renderContent(content) }} />
 
         {/* CTA */}
-        <div style={{ marginTop: 48, padding: 32, borderRadius: 20, background: 'linear-gradient(135deg, rgba(126,217,87,0.06), rgba(0,212,255,0.03), rgba(167,139,250,0.06))', border: '1px solid rgba(126,217,87,0.25)', backdropFilter: 'blur(12px)', textAlign: 'center' }}>
-          <h3 style={{ fontSize: 20, fontWeight: 900, marginBottom: 8 }}>Ready to try 0nCore?</h3>
-          <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.5)', marginBottom: 16 }}>1,554 tools. 96 services. One AI brain. Start free.</p>
-          <Link href="/login" style={{ display: 'inline-block', padding: '12px 28px', background: '#7ed957', color: '#020810', fontWeight: 800, borderRadius: 12, textDecoration: 'none', fontSize: 15, boxShadow: '0 0 32px rgba(126,217,87,0.4)' }}>
-            Get Started Free
+        {/* Label, href and note from lib/offer.ts; counts from the catalog. */}
+        <div className="mt-12 rounded-[20px] border border-[#7ed957]/25 bg-[#7ed957]/[0.05] p-8 text-center">
+          <h3 className="mb-2 text-xl font-black">Ready to try 0nCore?</h3>
+          <p className="mb-4 text-sm text-white/70">{CTA_COUNTS}</p>
+          <Link
+            href={SIGNUP_HREF}
+            className="inline-flex min-h-[44px] max-w-full items-center justify-center text-balance rounded-xl bg-[#7ed957] px-7 py-3 text-center text-[15px] font-extrabold text-[#020810] no-underline"
+          >
+            {SIGNUP_CTA}
           </Link>
+          <p className="mt-3 text-xs text-white/70">{CRM_PLAN_NOTE}</p>
         </div>
       </article>
 

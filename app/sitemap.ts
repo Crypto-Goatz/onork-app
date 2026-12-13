@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next'
 import LASTMOD_JSON from '@/lib/content-lastmod.json'
 import { CATEGORIES, visibleAddons } from '@/lib/marketplace-data'
 import { GUIDES } from '@/lib/guides/registry'
-import { VALID_SLUGS as COMPARE_SLUGS } from '@/lib/compare-data'
 import { getPublishedPosts, getCategories } from '@/lib/blog/data'
+import { withoutDuplicates } from '@/lib/blog-dedupe'
 import { getPublishedUseCases } from '@/lib/use-cases/data'
 
 /**
@@ -29,6 +29,12 @@ import { getPublishedUseCases } from '@/lib/use-cases/data'
  *    the source file for everything static (see scripts/gen-content-lastmod.mjs).
  *
  * /login and /signup are gone. They are auth endpoints with nothing to rank.
+ *
+ * 2026-12-12 hygiene pass: the /compare/* pages are out (noindex — they sell a
+ * different product at a different price; see app/compare/[slug]/page.tsx), the
+ * blog's duplicate posts are out (they 308 to a keeper, lib/blog-dedupe.json),
+ * /marketplace/admin is out, and the keyword page /ghl-agency-dashboard plus the
+ * two connect guides are in. Every URL is listed once.
  */
 
 export const revalidate = 3600
@@ -86,6 +92,9 @@ function entry(
 const STATIC: { path: string; priority: number; changeFrequency: Entry['changeFrequency'] }[] = [
   { path: '', priority: 1, changeFrequency: 'daily' },
 
+  // The keyword guide page for "ghl agency dashboard" (2026-12-12).
+  { path: '/ghl-agency-dashboard', priority: 0.95, changeFrequency: 'weekly' },
+
   // Agency product surfaces — one page per search intent.
   { path: '/agencies', priority: 0.95, changeFrequency: 'weekly' },
   { path: '/client-management', priority: 0.9, changeFrequency: 'weekly' },
@@ -123,14 +132,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Dates come from the rows, so each post reports when it was actually written
   // or edited. If the query fails the blog contributes nothing rather than a
   // block of URLs stamped with today — getPublishedPosts logs the reason.
-  const [posts, blogCategories] = await Promise.all([getPublishedPosts(), getCategories()])
+  //
+  // A duplicate post (same topic, rewritten by the cron under a new title)
+  // 308s to the one post kept for that topic, so only the keeper is listed.
+  const [allPosts, blogCategories] = await Promise.all([getPublishedPosts(), getCategories()])
+  const posts = withoutDuplicates(allPosts)
 
   const blogIndexFile = fileDate('app/blog/page.tsx')
   urls.push(entry('/blog', 0.9, 'daily', newest(blogIndexFile, posts[0]?.lastModified)))
 
   const categoryPageFile = fileDate('app/blog/[category]/page.tsx')
   for (const cat of blogCategories) {
-    const newestInCat = newest(...posts.filter(p => p.categorySlug === cat.slug).map(p => p.lastModified))
+    const inCat = posts.filter(p => p.categorySlug === cat.slug)
+    if (inCat.length === 0) continue // only duplicates left: the page lists nothing
+    const newestInCat = newest(...inCat.map(p => p.lastModified))
     urls.push(entry(`/blog/${cat.slug}`, 0.7, 'weekly', newest(categoryPageFile, newestInCat)))
   }
 
@@ -149,7 +164,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const marketplaceCategoryFile = fileDate('app/marketplace/[category]/page.tsx')
   const categoryDate = newest(marketplaceCategoryFile, registry)
   urls.push(entry('/marketplace/all', 0.8, 'weekly', categoryDate))
-  for (const cat of CATEGORIES) {
+  // /marketplace/admin is deliberately not submitted (2026-12-12 hygiene pass).
+  for (const cat of CATEGORIES.filter(c => c.slug !== 'admin')) {
     urls.push(entry(`/marketplace/${cat.slug}`, 0.8, 'weekly', categoryDate))
   }
 
@@ -172,13 +188,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       newest(guidePageFile, fileDate(`content/guides/${guide.file}`)),
     ))
   }
+  // The two connect walk-throughs are submitted whether they ship as registry
+  // guides (then the loop above already listed them and the dedupe below drops
+  // this copy) or as their own routes.
+  for (const slug of ['connect-0n3', 'connect-0ntask']) {
+    urls.push(entry(
+      `/guides/${slug}`,
+      0.8,
+      'monthly',
+      // The content lives in lib/guides/connect.ts and renders through
+      // ConnectGuide.tsx; app/guides/[slug] and the registry are not used by
+      // these routes, so their dates must not stand in for these pages'.
+      newest(
+        fileDate(`app/guides/${slug}/page.tsx`, true),
+        fileDate('lib/guides/connect.ts', true),
+        fileDate('components/guides/ConnectGuide.tsx', true),
+      ),
+    ))
+  }
 
   // ── Comparisons ────────────────────────────────────────────────────────────
-  // There is no /compare index route — it 404s — so only the leaves are listed.
-  const compareDate = newest(fileDate('app/compare/[slug]/page.tsx'), fileDate('lib/compare-data.ts'))
-  for (const slug of COMPARE_SLUGS) {
-    urls.push(entry(`/compare/${slug}`, 0.75, 'monthly', compareDate))
-  }
+  // Not submitted. The seven /compare/* pages sell a different product at a
+  // different price (lib/compare-data.ts) and are noindex until rewritten.
 
   // ── Use cases ──────────────────────────────────────────────────────────────
   // The children used to be held out by hand: `use_cases` did not exist in this
@@ -196,5 +227,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     urls.push(entry(`/use-cases/${uc.slug}`, 0.7, 'monthly', newest(useCasePageFile, uc.lastModified)))
   }
 
-  return urls
+  // One entry per URL; the first one pushed (the most specific source) wins.
+  const seen = new Set<string>()
+  return urls.filter(u => !seen.has(u.url) && Boolean(seen.add(u.url)))
 }

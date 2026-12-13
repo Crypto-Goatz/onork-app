@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
 import { Check } from 'lucide-react'
 import { ADDONS, CATEGORIES, getAddonBySlug, getRelatedAddons } from '@/lib/marketplace-data'
 import { isOwner } from '@/lib/owner'
@@ -18,10 +19,14 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   // Same rule in the metadata path: a private listing must not leak its name
   // through a <title> or an OG tag either.
   const addon = a && (a.visibility ?? 'public') === 'public' ? a : undefined
-  if (!addon) return { title: '0nCore Marketplace' }
+  // An owner viewing a private listing still gets a page; it must never be indexed.
+  if (!addon) return { title: { absolute: '0nCore Marketplace' }, robots: { index: false, follow: false } }
+  const url = `https://www.0ncore.com/marketplace/addon/${addon.slug}`
   return {
-    title: `${addon.name} — 0nCore Marketplace Add-on`,
+    // Absolute: the layout template would otherwise append a second " · 0nCore".
+    title: { absolute: `${addon.name} — 0nCore Marketplace Add-on` },
     description: addon.shortDesc,
+    alternates: { canonical: url },
     openGraph: {
       title: `${addon.name} — 0nCore Marketplace`,
       description: addon.shortDesc,
@@ -53,14 +58,9 @@ export default async function AddonDetailPage({ params }: { params: Promise<{ sl
    */
   const addon = found && ((found.visibility ?? 'public') === 'public' || owner) ? found : undefined
 
-  if (!addon) {
-    return (
-      <main className="min-h-screen bg-[#020810] px-6 py-32 text-center font-sans text-white antialiased">
-        <h1 className="text-2xl font-extrabold">Add-on not found</h1>
-        <Link href="/marketplace" className="mt-4 inline-block text-sm text-[#7ed957] no-underline transition-colors hover:text-[#7ed957]/80">Back to Marketplace</Link>
-      </main>
-    )
-  }
+  // A real 404 (2026-12-12). This used to render "Add-on not found" with a 200,
+  // so every mistyped or retired slug was an indexable soft 404.
+  if (!addon) notFound()
 
   const primaryCat = CATEGORIES.find(c => c.slug === addon.categories[0])
   const related = getRelatedAddons(addon)
@@ -262,7 +262,7 @@ export default async function AddonDetailPage({ params }: { params: Promise<{ sl
                 <h4 className="mb-1.5 text-sm font-bold">Need a custom solution?</h4>
                 <p className="mb-3 text-xs leading-relaxed text-white/45">We build custom add-ons for enterprise teams.</p>
                 <a
-                  href="mailto:mike@rocketopp.com"
+                  href="/contact"
                   className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white/70 no-underline transition-colors hover:border-[#7ed957]/40 hover:text-[#7ed957]"
                 >Contact Us</a>
               </div>

@@ -25,7 +25,9 @@ import { breadcrumbList, graph, jsonLdScript, type Crumb } from '@/lib/seo/jsonl
  * BreadcrumbList nodes on one page is a contradiction, not extra coverage, so
  * those pages keep theirs and this one stands down.
  */
-const SELF_MANAGED = ['/hipaa', '/marketplace/', '/docs/']
+// '/ghl-agency-dashboard' emits its own BreadcrumbList in its @graph with the
+// vendor abbreviation cased correctly; title-casing gave 'Ghl Agency Dashboard'.
+const SELF_MANAGED = ['/hipaa', '/marketplace/', '/docs/', '/ghl-agency-dashboard']
 
 const LABELS: Record<string, string> = {
   '0nagent': '0nAgent',
@@ -33,9 +35,14 @@ const LABELS: Record<string, string> = {
   agencies: 'Agencies',
   blog: 'Blog',
   'client-management': 'Client Management',
+  // Product names title-casing would mangle ('Connect 0ntask'). Same text as
+  // the visible crumb on those pages (lib/guides/connect.ts `crumb`).
+  'connect-0n3': 'Connect 0n3',
+  'connect-0ntask': 'Connect 0nTask',
   'course-builder': 'Course Builder',
   crm: 'CRM',
   docs: 'Docs',
+  guides: 'Guides',
   hipaa: 'HIPAA',
   marketplace: 'Marketplace',
   platform: 'Platform',
