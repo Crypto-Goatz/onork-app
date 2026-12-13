@@ -14,6 +14,7 @@ import { deploySnapshot, MASTER_SNAPSHOT } from './snapshot'
 import { ensureLocationInstall } from './crm/location-token'
 import { writeStripeIdsToCrmContact } from './crm-billing-link'
 import { isSyntheticSignupEmail } from './test-accounts'
+import { crmAccountIncluded } from './provision/crm-account-gate'
 
 const CRM_API = 'https://services.leadconnectorhq.com'
 const CRM_VERSION = '2021-07-28'
@@ -30,10 +31,12 @@ export interface ProvisionResult {
   snapshotDeployed: boolean
   errors: string[]
   /**
-   * True when nothing was attempted because the account is synthetic.
-   * Distinct from `success: false`, which means we tried and could not — a
-   * skip must not be written to profiles.provisioning_error or the smoke
-   * suite starts reporting a failure it deliberately caused.
+   * True when nothing was attempted: the account is synthetic, or its plan
+   * does not include its own CRM account (lib/provision/crm-account-gate.ts;
+   * errors[0] says which). Distinct from `success: false`, which means we
+   * tried and could not — a skip must not be written to
+   * profiles.provisioning_error or the smoke suite starts reporting a failure
+   * it deliberately caused.
    */
   skipped?: boolean
 }
@@ -48,7 +51,7 @@ export async function provisionSubLocation(userId: string): Promise<ProvisionRes
   // Get user profile
   const { data: profile } = await supabase
     .from('profiles')
-    .select('email, full_name, business_name, crm_location_id, crm_contact_id, stripe_customer_id, stripe_subscription_id, website, website_scan')
+    .select('email, full_name, business_name, crm_location_id, crm_contact_id, stripe_customer_id, stripe_subscription_id, website, website_scan, plan, plan_status, is_admin')
     .eq('id', userId)
     .single()
 
@@ -90,6 +93,16 @@ export async function provisionSubLocation(userId: string): Promise<ProvisionRes
       .eq('id', userId)
       .is('provisioned_at', null)
     return { success: true, locationId: profile.crm_location_id, locationName: 'existing', snapshotDeployed: false, errors: [] }
+  }
+
+  // FREE APP, PAID CRM (owner ruling 2026-12-12). A billed sub-account is made
+  // only for a live CRM plan of $97/mo and up, or an admin. Every
+  // caller of this funnel — the confirmation click, the repair cron, the claim
+  // button, /api/provision/location — gets the same answer from the one gate.
+  const crmAccount = crmAccountIncluded(profile)
+  if (!crmAccount.included) {
+    console.log(`[provision] SKIPPED ${userId}: plan '${profile.plan ?? 'none'}' (${profile.plan_status ?? 'no status'}) does not include a CRM account`)
+    return { success: false, skipped: true, locationId: null, locationName: '', snapshotDeployed: false, errors: [crmAccount.reason] }
   }
 
   // Use agency PIT to create sub-location

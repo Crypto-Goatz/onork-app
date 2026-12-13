@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 import { getAuthContext } from '@/lib/auth-context'
 import { createClient } from '@supabase/supabase-js'
+import { crmAccountIncluded } from '@/lib/provision/crm-account-gate'
 
 export const dynamic = 'force-dynamic'
 
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
   // Check if user already has a crm_location_id
   const { data: profile } = await admin
     .from('profiles')
-    .select('crm_location_id')
+    .select('crm_location_id, plan, plan_status, is_admin')
     .eq('id', userId)
     .single()
 
@@ -71,6 +72,15 @@ export async function POST(request: Request) {
       status: 'existing',
       crm_location_id: profile.crm_location_id,
     })
+  }
+
+  // FREE APP, PAID CRM (owner ruling 2026-12-12). The internal secret proves
+  // WHO is calling, not that this person's plan includes a CRM account — the
+  // /dashboard layout reaches this through /api/provision for every signed-in
+  // user without a location. Same gate as lib/provision.ts provisionSubLocation.
+  const crmAccount = crmAccountIncluded(profile)
+  if (!crmAccount.included) {
+    return NextResponse.json({ status: 'not_included', error: crmAccount.reason }, { status: 403 })
   }
 
   // Resolve the sub-account name: explicit override > profile.business_name > person's name + "'s Account"

@@ -19,6 +19,7 @@ import ClaimWorkspaceBanner from '@/components/welcome/ClaimWorkspaceBanner'
 import WorkspaceProvisioningStatus from '@/components/welcome/WorkspaceProvisioningStatus'
 import { FAMILY_LOCATIONS, findFamilyMatch } from '@/lib/family-locations'
 import { getTierCapabilities } from '@/lib/permissions'
+import { crmAccountIncluded } from '@/lib/provision/crm-account-gate'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -35,6 +36,7 @@ interface ProfileRow {
   email: string | null
   full_name: string | null
   plan: string | null
+  plan_status: string | null
   crm_location_id: string | null
   is_admin: boolean | null
   provisioning_started_at: string | null
@@ -73,7 +75,7 @@ export default async function WelcomePage() {
   // created it on signup, but we defend against missing rows here)
   let { data: profile } = await sb
     .from('profiles')
-    .select('id, email, full_name, plan, crm_location_id, is_admin, provisioning_started_at, provisioning_error')
+    .select('id, email, full_name, plan, plan_status, crm_location_id, is_admin, provisioning_started_at, provisioning_error')
     .eq('id', user.id)
     .maybeSingle<ProfileRow>()
 
@@ -86,7 +88,7 @@ export default async function WelcomePage() {
         full_name: (user.user_metadata?.full_name as string) ?? null,
         plan: 'free',
       })
-      .select('id, email, full_name, plan, crm_location_id, is_admin, provisioning_started_at, provisioning_error')
+      .select('id, email, full_name, plan, plan_status, crm_location_id, is_admin, provisioning_started_at, provisioning_error')
       .single<ProfileRow>()
     profile = created ?? null
   }
@@ -116,11 +118,16 @@ export default async function WelcomePage() {
   //   - No location, provisioning started → live polling status component
   //   - No location, provisioning never started → legacy manual claim banner
   //     (covers users who signed up before the auto-provision change)
+  //   - Plan without its own CRM account (free app, paid CRM — owner ruling
+  //     2026-12-12) → neither: nothing is being made for them, and the claim
+  //     card promises a CRM workspace. WelcomePanel's "Connect it" line is
+  //     their next step.
   const provisioningStartedAt = profile?.provisioning_started_at ?? null
+  const crmAccount = crmAccountIncluded(profile)
   const showProvisioningStatus =
-    !profileLocationId && !familyLocation && !!provisioningStartedAt
+    crmAccount.included && !profileLocationId && !familyLocation && !!provisioningStartedAt
   const showClaim =
-    !profileLocationId && !familyLocation && !provisioningStartedAt
+    crmAccount.included && !profileLocationId && !familyLocation && !provisioningStartedAt
 
   return (
     <>

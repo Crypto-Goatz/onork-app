@@ -15,5 +15,7 @@ export async function POST() {
 
   const result = await provisionSubLocation(user.id)
 
-  return NextResponse.json(result, { status: result.success ? 200 : 500 })
+  // A skip (plan without a CRM account, or a synthetic account) is a refusal
+  // with a reason in errors[0], not a server failure.
+  return NextResponse.json(result, { status: result.success ? 200 : result.skipped ? 403 : 500 })
 }
