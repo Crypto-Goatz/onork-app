@@ -165,8 +165,8 @@ export default function AdminPage() {
 
   // VIP location config — hardcoded for mike@rocketopp.com
   const VIP_LOCATIONS = [
-    { id: '6MSqx0trfxgLxeHBJE1k', name: 'RocketOpp', pit: 'pit-0317b406-8a47-478e-ac28-a88763a9bb3f' },
-    { id: 'nphConTwfHcVE1oA0uep', name: '0nCore', pit: 'pit-f5f41b5a-32e4-4aee-84f4-a130cd3aad91' },
+    { id: '6MSqx0trfxgLxeHBJE1k', name: 'RocketOpp', pitEnv: 'CRM_PIT_ROCKETOPP' },
+    { id: 'nphConTwfHcVE1oA0uep', name: '0nCore', pitEnv: 'CRM_PIT_ONCORE' },
   ]
   const [activeLocation, setActiveLocation] = useState(VIP_LOCATIONS[1])
 
@@ -251,7 +251,7 @@ export default function AdminPage() {
         </div>
 
         <div className="mt-3 flex items-center gap-3 text-[10px] text-white/15">
-          <span>PIT: <code className="text-white/25 font-mono">{activeLocation.pit.slice(0, 16)}...</code></span>
+          <span>PIT: <code className="text-white/25 font-mono">{activeLocation.pitEnv}</code> (server env)</span>
           <span>Location: <code className="text-white/25 font-mono">{activeLocation.id}</code></span>
           <span className="text-[#7ed957]/40 font-semibold">VIP — All features unlocked</span>
         </div>

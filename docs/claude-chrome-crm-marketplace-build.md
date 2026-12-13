@@ -106,7 +106,7 @@ For recurring (`wordpress-management`):
 
 - Do not modify the Supabase schema
 - Do not change the OAuth scopes (140+ scopes already approved)
-- Do not touch the PIT tokens (`pit-f5f41b5a-32e4-4aee-84f4-a130cd3aad91` for 0nCore, `pit-0317b406-8a47-478e-ac28-a88763a9bb3f` for RocketOpp) — these stay `type:plain` on Vercel forever
+- Do not touch the PIT tokens (`CRM_PIT_ONCORE` for 0nCore, `CRM_PIT_ROCKETOPP` for RocketOpp, both stored in Vercel env) — these stay `type:plain` on Vercel forever
 - Do not create new Stripe products — the price IDs above already exist on `acct_1PUJi5HThmAuKVQM`
 
 ## Output back

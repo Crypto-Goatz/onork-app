@@ -228,7 +228,7 @@ webhooks.js       — HMAC verification (Stripe, CRM, Slack, GitHub, Twilio, Sho
 | invoices.js | 20 | objects.js | 34 |
 - **Pattern**: Data-driven tool factory — `helpers.js` has `registerTools()` — config objects, not code
 - **API**: `https://services.leadconnectorhq.com` | Version: `2021-07-28`
-- **PIT**: `pit-0317b406-8a47-478e-ac28-a88763a9bb3f`
+- **PIT**: [stored in Vercel env CRM_PIT_ROCKETOPP]
 
 **Vault Module** (`vault/` — 18 files):
 - 4 tools: `vault_seal`, `vault_unseal`, `vault_verify`, `vault_fingerprint`
