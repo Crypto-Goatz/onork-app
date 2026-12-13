@@ -13,6 +13,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
+import { getAuthForLocation } from '@/lib/crm'
+import { canUseLocation } from '@/lib/crm/owned-locations'
 
 export const runtime = 'nodejs'
 
@@ -61,7 +63,18 @@ export async function POST(
   if (wantState === 'active' && !webhookId) {
     const events = TRIGGER_TO_CRM_EVENT[wf.trigger_type as string]
     if (events && events.length > 0) {
-      const pit = process.env.CRM_PIT_AGENCY || process.env.CRM_PIT || ''
+      // 2026-12-12: the row's location_id is writable by its owner through
+      // PostgREST, and this registered the hook with the HOUSE key
+      // (CRM_PIT_AGENCY || CRM_PIT) for whatever location it named. Re-check
+      // ownership at use time, and use THAT location's own credential.
+      const locationId = String(wf.location_id || '').trim()
+      if (locationId && !(await canUseLocation(user.id, locationId))) {
+        return NextResponse.json(
+          { error: 'This automation points at a CRM account that is not connected to your 0nCore account.' },
+          { status: 403 },
+        )
+      }
+      const pit = locationId ? (await getAuthForLocation(locationId)).token : ''
       if (pit) {
         try {
           const res = await fetch(`${CRM_API}/hooks/`, {

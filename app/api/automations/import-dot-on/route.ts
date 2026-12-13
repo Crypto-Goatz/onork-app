@@ -18,6 +18,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
 import { resolveDotOn, type ResolvedWorkflow } from '@/lib/0nflow/import-dot-on'
+import { resolveUserLocation, noCrmConnectedResponse } from '@/lib/crm/user-location'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -94,19 +95,12 @@ export async function POST(req: NextRequest) {
 
     const admin = getAdmin()
 
-    // Resolve user's CRM location
-    const { data: profile } = await admin
-      .from('profiles')
-      .select('crm_location_id')
-      .eq('id', user.id)
-      .single()
-    const locationId = profile?.crm_location_id || process.env.GHL_DEFAULT_LOCATION_ID || ''
-    if (!locationId) {
-      return NextResponse.json(
-        { error: 'No CRM location is connected for this account.' },
-        { status: 400 },
-      )
-    }
+    // Resolve user's CRM location — their own; the house default only for
+    // admins (lib/crm/user-location). The env default here registered a no-CRM
+    // account's workflow triggers on the house location.
+    const loc = await resolveUserLocation({ supabase: admin, userId: user.id })
+    if ('error' in loc) return noCrmConnectedResponse()
+    const locationId = loc.locationId
 
     const body = await req.json()
     let raw: unknown = body.dot_on

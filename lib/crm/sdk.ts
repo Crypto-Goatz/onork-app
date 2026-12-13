@@ -23,7 +23,8 @@ async function crmCall<T = Record<string, unknown>>(
     body: JSON.stringify({ method, path, body, ...(sdkLocationId ? { locationId: sdkLocationId } : {}) }),
   })
   const data = await res.json()
-  if (!res.ok) throw new Error(data.error || `CRM error ${res.status}`)
+  // A 409 no-CRM refusal carries the sentence in `error` and `message`; `code` is 'no_crm_connected'.
+  if (!res.ok) throw new Error((data.code === 'no_crm_connected' && data.message) || data.error || `CRM error ${res.status}`)
   return data as T
 }
 

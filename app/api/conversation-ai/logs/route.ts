@@ -5,20 +5,28 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { resolveUserLocation } from '@/lib/crm/user-location'
 
 export async function GET(req: NextRequest) {
   const supabase = await createServerClient()
   const user = (await supabase.auth.getSession()).data.session?.user ?? null
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('crm_location_id')
-    .eq('id', user.id)
-    .maybeSingle()
-
-  const locationId = req.nextUrl.searchParams.get('locationId') || profile?.crm_location_id
-  if (!locationId) return NextResponse.json({ logs: [] })
+  // A named location must be one this person owns (2026-12-12: any
+  // ?locationId= read that location's inbound messages and AI replies).
+  const named = (req.nextUrl.searchParams.get('locationId') || '').trim()
+  let locationId = ''
+  if (named) {
+    if (!(await canUseLocation(user.id, named))) {
+      return NextResponse.json({ error: 'That CRM account is not connected to your 0nCore account.' }, { status: 403 })
+    }
+    locationId = named
+  } else {
+    const loc = await resolveUserLocation({ supabase, userId: user.id })
+    if ('error' in loc) return NextResponse.json({ logs: [] })
+    locationId = loc.locationId
+  }
 
   const limit = Math.min(parseInt(req.nextUrl.searchParams.get('limit') || '50'), 200)
 

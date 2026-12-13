@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { resolveUserLocation, noCrmConnectedResponse } from '@/lib/crm/user-location'
 import { crmPost } from '@/lib/crm'
 
 export const dynamic = 'force-dynamic'
@@ -9,14 +10,9 @@ export async function POST(request: NextRequest) {
   const user = (await supabase.auth.getSession()).data.session?.user ?? null
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('crm_location_id')
-    .eq('id', user.id)
-    .single()
-
-  const locationId = profile?.crm_location_id || process.env.CRM_LOCATION_ID
-  if (!locationId) return NextResponse.json({ error: 'CRM not configured' }, { status: 500 })
+  const loc = await resolveUserLocation({ supabase, userId: user.id })
+  if ('error' in loc) return noCrmConnectedResponse()
+  const locationId = loc.locationId
 
   try {
     const body = await request.json()

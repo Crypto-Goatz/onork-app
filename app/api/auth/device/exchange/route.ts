@@ -17,6 +17,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { validateToken } from '@/lib/0n-token'
 import { issueAppJwt } from '@/lib/auth/app-jwt'
 import { createServiceClient } from '@/lib/connect/service-client'
+import { canUseLocation } from '@/lib/crm/owned-locations'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -65,14 +66,22 @@ export async function POST(req: NextRequest) {
     )
   }
 
+  // The token's bound location is a claim (chosen at mint time, and the
+  // authenticated role can rewrite api_tokens.location_id), and routes such as
+  // lib/crm/on3-pages.ts resolveLocation trust activeLocationId outright. So
+  // it is carried into the JWT only while the owner still owns it.
+  const bound = (ctx.locationId || '').trim()
+  const activeLocationId =
+    bound && bound !== 'unbound' && (await canUseLocation(ctx.userId, bound)) ? bound : undefined
+
   const token = issueAppJwt(
-    { sub: ctx.userId, companyId, activeLocationId: ctx.locationId },
+    { sub: ctx.userId, companyId, activeLocationId },
     TTL_SECONDS,
   )
 
   return NextResponse.json({
     token,
     expiresIn: TTL_SECONDS,
-    locationId: ctx.locationId,
+    locationId: activeLocationId ?? null,
   })
 }

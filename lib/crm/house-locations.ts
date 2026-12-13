@@ -11,7 +11,13 @@
  *
  * Extra house ids can be added without a code change through
  * CRM_HOUSE_LOCATION_IDS (comma-separated).
+ *
+ * Also the ownership rule (2026-12-12): a house location is never a
+ * non-admin's, even when it sits on their profile — lib/crm/user-location.ts,
+ * lib/crm/owned-locations.ts and lib/auth-context.ts all ask isHouseLocation.
  */
+import { FAMILY_LOCATIONS } from '@/lib/family-locations'
+
 const HOUSE_LOCATION_ID = 'nphConTwfHcVE1oA0uep'
 
 export function houseLocationIds(): Set<string> {
@@ -21,6 +27,9 @@ export function houseLocationIds(): Set<string> {
     process.env.CRM_COMMUNITY_LOCATION_ID,
     process.env.CRM_AGENT_STUDIO_LOCATION_ID,
     ...(process.env.CRM_HOUSE_LOCATION_IDS || '').split(','),
+    // The company's other own accounts (RocketOpp, 0nMCP), marked `house` in
+    // the family list so the two lists cannot drift (2026-12-12).
+    ...FAMILY_LOCATIONS.filter((f) => f.house).map((f) => f.locationId),
   ]
   return new Set(ids.map((v) => (v || '').trim()).filter(Boolean))
 }

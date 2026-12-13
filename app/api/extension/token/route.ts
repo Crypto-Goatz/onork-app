@@ -16,6 +16,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateToken, listUserTokens, revokeToken } from '@/lib/0n-token'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { resolveUserLocation } from '@/lib/crm/user-location'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -58,14 +60,22 @@ export async function POST(req: NextRequest) {
   try { body = await req.json() } catch { body = {} }
 
   // Resolve the user's CRM location (default for the token)
-  const sb = admin()
-  const { data: profile } = await sb
-    .from('profiles')
-    .select('crm_location_id')
-    .eq('id', user.id)
-    .maybeSingle()
+  // The one location rule (lib/crm/user-location.ts): never the house account
+  // for a non-admin, even when it sits on their profile.
+  const own = await resolveUserLocation({ userId: user.id })
+  const ownLocationId = 'error' in own ? '' : own.locationId
 
-  const locationId = body.location_id ?? profile?.crm_location_id ?? 'unbound'
+  // A named location must be one this person owns (2026-12-12: it was taken
+  // from the body unchecked, so an extension token could be bound to the
+  // house account). 'unbound' stays the sentinel for "no location yet".
+  const named = typeof body.location_id === 'string' ? body.location_id.trim() : ''
+  if (named && named !== 'unbound' && named !== ownLocationId && !(await canUseLocation(user.id, named))) {
+    return NextResponse.json(
+      { error: 'That CRM account is not connected to your 0nCore account.' },
+      { status: 403 }
+    )
+  }
+  const locationId = named || ownLocationId || 'unbound'
 
   let raw: string
   try {

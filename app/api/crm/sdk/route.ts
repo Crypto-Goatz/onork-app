@@ -6,8 +6,20 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { noCrmConnectedResponse } from '@/lib/crm/user-location'
 import { createClient } from '@/lib/supabase/server'
 import { getCrmClientForUser } from '@/lib/crm-sdk'
+
+/**
+ * Agency- and platform-level modules. This proxy acts on the caller's OWN
+ * location only; these modules address other accounts (locations, SaaS
+ * billing, companies, OAuth token exchange) and have no business here.
+ */
+const BLOCKED_MODULES = new Set(['locations', 'saas', 'companies', 'oauth'])
+
+function blockedModule(module: string): boolean {
+  return BLOCKED_MODULES.has(module) || module.startsWith('_') || module === 'constructor'
+}
 
 export async function GET(req: NextRequest) {
   const supabase = await createClient()
@@ -21,20 +33,26 @@ export async function GET(req: NextRequest) {
   if (!module || !action) {
     return NextResponse.json({ error: 'module and action required' }, { status: 400 })
   }
+  if (blockedModule(module)) {
+    return NextResponse.json({ error: `CRM module not available here: ${module}` }, { status: 403 })
+  }
 
   const result = await getCrmClientForUser(user.id)
   if (!result) {
-    return NextResponse.json({ error: 'CRM not connected. Connect your CRM in Settings.' }, { status: 400 })
+    return noCrmConnectedResponse()
   }
 
   const { client, locationId } = result
 
   try {
     // Build params from search params
-    const params: Record<string, unknown> = { locationId }
+    const params: Record<string, unknown> = {}
     searchParams.forEach((val, key) => {
       if (key !== 'module' && key !== 'action') params[key] = val
     })
+    // The caller's own location, always — a query-string locationId used to
+    // overwrite it (2026-12-12).
+    params.locationId = locationId
 
     // Route to SDK module
     const mod = (client as unknown as Record<string, unknown>)[module]
@@ -67,6 +85,9 @@ export async function POST(req: NextRequest) {
   if (!module || !action) {
     return NextResponse.json({ error: 'module and action required' }, { status: 400 })
   }
+  if (typeof module !== 'string' || blockedModule(module)) {
+    return NextResponse.json({ error: `CRM module not available here: ${String(module)}` }, { status: 403 })
+  }
 
   const result = await getCrmClientForUser(user.id)
   if (!result) {
@@ -76,7 +97,9 @@ export async function POST(req: NextRequest) {
   const { client, locationId } = result
 
   try {
-    const params = { locationId, ...(bodyParams || {}) }
+    // The caller's own location wins over anything in the body (2026-12-12:
+    // `{ locationId, ...bodyParams }` let bodyParams.locationId win).
+    const params = { ...(bodyParams || {}), locationId }
 
     const mod = (client as unknown as Record<string, unknown>)[module]
     if (!mod || typeof mod !== 'object') {

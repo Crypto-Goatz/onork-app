@@ -80,7 +80,7 @@ export async function GET(req: NextRequest) {
       // Feed into learning loop with predicted data
       await fetch(`${SITE_URL}/api/linkedin-bot`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-internal-secret': process.env.INTERNAL_DISPATCH_SECRET || '' },
         body: JSON.stringify({
           action: 'feedback',
           queue_id: post.id,

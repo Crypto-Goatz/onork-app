@@ -7,9 +7,26 @@ import {
   normalizeDomain,
   type DrDomain,
 } from '@/lib/dr/admin'
+import { verifyAdmin } from '@/lib/admin-gate'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+
+/**
+ * 2026-12-12: GET and POST answered anyone, with no session, for any
+ * ?locationId= — reading every domain's script_key, or registering domains
+ * under the house account. The only caller is the admin page
+ * (app/admin/DetectRefineSection.tsx, house locations); tenants register
+ * through the /api/mcp dr_* tools, which act on the token's own location.
+ */
+async function adminOnly(): Promise<NextResponse | null> {
+  const gate = await verifyAdmin()
+  if (gate.ok) return null
+  return NextResponse.json(
+    { ok: false, error: gate.userId ? 'Admins only.' : 'Please sign in first.' },
+    { status: gate.userId ? 403 : 401 },
+  )
+}
 
 function originFor(req: NextRequest): string {
   const proto = req.headers.get('x-forwarded-proto') || 'https'
@@ -18,6 +35,8 @@ function originFor(req: NextRequest): string {
 }
 
 export async function GET(req: NextRequest) {
+  const denied = await adminOnly()
+  if (denied) return denied
   const locationId = req.nextUrl.searchParams.get('locationId')
   if (!locationId) {
     return NextResponse.json({ ok: false, error: 'locationId required' }, { status: 400 })
@@ -48,6 +67,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await adminOnly()
+  if (denied) return denied
   const body = await req.json().catch(() => null) as { locationId?: string; domain?: string } | null
   if (!body?.locationId || !body?.domain) {
     return NextResponse.json({ ok: false, error: 'locationId and domain required' }, { status: 400 })

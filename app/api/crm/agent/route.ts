@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { resolveUserLocation, noCrmConnectedResponse } from '@/lib/crm/user-location'
 
 const CRM_BASE = 'https://services.leadconnectorhq.com'
 const CRM_VERSION = '2021-07-28'
@@ -9,13 +10,11 @@ export async function GET() {
   const user = (await supabase.auth.getSession()).data.session?.user ?? null
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('crm_location_id')
-    .eq('id', user.id)
-    .single()
-
-  const locationId = profile?.crm_location_id || process.env.CRM_LOCATION_ID
+  // The person's own location; the house default only for admins. Without this
+  // a sign-up with no CRM was handed the house account's agent id.
+  const loc = await resolveUserLocation({ supabase, userId: user.id })
+  if ('error' in loc) return noCrmConnectedResponse({ agentId: null })
+  const locationId = loc.locationId
   const pit = process.env.CRM_PIT_RAW || process.env.CRM_AGENT_STUDIO_PIT || process.env.CRM_AGENCY_PIT
 
   if (!pit || !locationId) {

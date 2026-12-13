@@ -7,6 +7,9 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: NextRequest) {
   const ctx = await getAuthContext(request)
   if (!ctx) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (ctx.refusedLocationId) {
+    return NextResponse.json({ error: 'That CRM account is not connected to your 0nCore account.' }, { status: 403 })
+  }
 
   const { locationId, businessName, tierLevel, email } = ctx
 

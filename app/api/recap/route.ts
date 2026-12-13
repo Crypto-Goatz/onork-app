@@ -30,6 +30,9 @@ type Highlight = { label: string; value: string; sub?: string }
 export async function GET(req: NextRequest) {
   const ctx = await getAuthContext(req)
   if (!ctx) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (ctx.refusedLocationId) {
+    return NextResponse.json({ error: 'That CRM account is not connected to your 0nCore account.' }, { status: 403 })
+  }
   const { userId, locationId, businessName } = ctx
   const db = admin()
   const date = todayUTC()

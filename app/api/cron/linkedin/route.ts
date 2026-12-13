@@ -62,11 +62,13 @@ export async function GET(req: NextRequest) {
         const hookArchetype = archetypes[Math.floor(Math.random() * archetypes.length)]
 
         // Generate via the linkedin-bot API
+        // The internal secret: /api/linkedin-bot refuses unauthenticated callers.
         const genRes = await fetch(`${SITE_URL}/api/linkedin-bot`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-internal-secret': process.env.INTERNAL_DISPATCH_SECRET || '' },
           body: JSON.stringify({
             action: 'generate-post',
+            user_id: user.user_id,
             topic,
             hook_archetype: hookArchetype,
             icp_context: user.icp_description || '',
@@ -98,7 +100,7 @@ export async function GET(req: NextRequest) {
             try {
               await fetch(`${SITE_URL}/api/linkedin-bot`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'x-internal-secret': process.env.INTERNAL_DISPATCH_SECRET || '' },
                 body: JSON.stringify({
                   action: 'auto-publish',
                   queue_id: genData.queue_id,

@@ -103,5 +103,7 @@ export async function POST(req: NextRequest) {
 
   console.log(`[Contact] ${email} | reason=${reason} | CRM: ${crmContactId || 'skipped'}`)
 
-  return NextResponse.json({ success: true, submissionId, crmContactId })
+  // Write-only from the caller's side: no house-CRM id goes back to a public
+  // form (2026-12-12 — nothing read it, and it is the company's own record).
+  return NextResponse.json({ success: true, submissionId })
 }

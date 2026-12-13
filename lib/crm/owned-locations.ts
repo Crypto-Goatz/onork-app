@@ -13,6 +13,7 @@
  * until connected — that is the step where the agency chose to act there.
  */
 import { createServiceClient } from '@/lib/connect/service-client'
+import { isHouseLocation } from '@/lib/crm/house-locations'
 
 export interface OwnedLocation { id: string; name: string; isDefault: boolean }
 
@@ -21,8 +22,12 @@ export async function ownedLocations(userId: string): Promise<{ locations: Owned
   if (!db) return { locations: [], defaultId: null, isAdmin: false }
 
   const { data: profile } = await db.from('profiles').select('crm_location_id, is_admin').eq('id', userId).maybeSingle()
-  const defaultId = (profile?.crm_location_id as string | null)?.trim() || null
   const isAdmin = Boolean(profile?.is_admin)
+  // The house account is owned by admins only, even when it sits on a profile
+  // or in a connected agency's list (security review 2026-12-12; the same rule
+  // as lib/crm/user-location.ts resolveUserLocation).
+  const profileLocation = (profile?.crm_location_id as string | null)?.trim() || null
+  const defaultId = profileLocation && (isAdmin || !isHouseLocation(profileLocation)) ? profileLocation : null
 
   const byId = new Map<string, string>()
   const { data: agency } = await db
@@ -39,7 +44,11 @@ export async function ownedLocations(userId: string): Promise<{ locations: Owned
       .select('location_id, location_name')
       .eq('company_id', agency.company_id)
       .eq('status', 'active')
-    for (const r of rows ?? []) byId.set(r.location_id as string, (r.location_name as string) || (r.location_id as string))
+    for (const r of rows ?? []) {
+      const id = r.location_id as string
+      if (!isAdmin && isHouseLocation(id)) continue
+      byId.set(id, (r.location_name as string) || id)
+    }
   }
   if (defaultId && !byId.has(defaultId)) byId.set(defaultId, 'Your account')
 

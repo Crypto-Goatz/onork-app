@@ -116,7 +116,8 @@ https://0nmcp.com`,
       }, 5 * 60 * 1000); // 5 minutes
     }
 
-    return Response.json({ success: true, contactId });
+    // Write-only from the caller's side: no house-CRM id to a public caller (2026-12-12).
+    return Response.json({ success: true });
   } catch (err: any) {
     console.error('[request-access] Error:', err.message);
     return Response.json({ success: true }); // Don't expose errors to user

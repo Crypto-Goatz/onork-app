@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdmin } from '@supabase/supabase-js'
+import { getAuthForLocation } from '@/lib/crm'
+import { resolveUserLocation, NO_CRM_CONNECTED } from '@/lib/crm/user-location'
 
 const CRM_API = 'https://services.leadconnectorhq.com'
 const CRM_VERSION = '2021-07-28'
@@ -33,15 +35,15 @@ export async function POST(req: NextRequest) {
   const results: string[] = []
 
   try {
-    // Get user's CRM location
-    const { data: profile } = await admin
-      .from('profiles')
-      .select('crm_location_id, crm_contact_id')
-      .eq('id', user.id)
-      .single()
-
-    const locationId = profile?.crm_location_id || process.env.CRM_LOCATION_ID || ''
-    const crmPit = process.env.CRM_PIT || ''
+    // Get user's CRM location — their own; the house default only for admins
+    // (lib/crm/user-location). The env fallback here imported a no-CRM
+    // sign-up's whole Brevo list into the company's own CRM. With no location
+    // the CRM step is skipped and the rest of the migration still runs.
+    const loc = await resolveUserLocation({ supabase: admin, userId: user.id })
+    const locationId = 'error' in loc ? '' : loc.locationId
+    // That location's own credential, not the house PIT.
+    const crmPit = locationId ? (await getAuthForLocation(locationId)).token : ''
+    if (!locationId) results.push(`CRM not connected — contacts were not imported. ${NO_CRM_CONNECTED.message}`)
 
     if (platform === 'brevo') {
       const headers = { 'api-key': apiKey, 'Content-Type': 'application/json' }

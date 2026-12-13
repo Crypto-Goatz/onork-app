@@ -2,7 +2,7 @@
  * POST /api/scanner/save-lead
  *
  * Real CRM upsert. Mirrors the working sxowebsite scan-lead pattern:
- *   1. Direct REST POST to /contacts/ with location-scoped PIT (via getPitForLocation)
+ *   1. Direct REST POST to /contacts/ with that location's own credential (getAuthForLocation)
  *   2. 422 / duplicate → search by email + PUT update with merged tags
  *   3. Patch stack_scans.saved_lead_contact_id with the real CRM id
  *
@@ -14,7 +14,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { validateToken } from '@/lib/0n-token'
-import { getPitForLocation } from '@/lib/crm'
+import { getAuthForLocation } from '@/lib/crm'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { resolveUserLocation } from '@/lib/crm/user-location'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -76,28 +78,38 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
   }
 
-  // 4. Resolve location: caller-provided > profile.crm_location_id
-  let locationId = body.location_id || ''
-  if (!locationId) {
-    const { data: profile } = await sb
-      .from('profiles')
-      .select('crm_location_id')
-      .eq('id', ctx.userId)
-      .single()
-    locationId = profile?.crm_location_id || ''
-  }
-  if (!locationId) {
-    return NextResponse.json(
-      { ok: false, error: 'no CRM location — connect a sub-account first' },
-      { status: 400 },
-    )
+  // 4. Resolve location: a caller-named one only if this person owns it, else
+  //    their own (house default for admins only). 2026-12-12: body.location_id
+  //    was taken unchecked and paired with the legacy env key for that id, so
+  //    any token holder could create or retag contacts in the house CRMs.
+  const named = typeof body.location_id === 'string' ? body.location_id.trim() : ''
+  let locationId = ''
+  if (named) {
+    if (!(await canUseLocation(ctx.userId, named))) {
+      return NextResponse.json(
+        { ok: false, error: 'that CRM account is not connected to your 0nCore account' },
+        { status: 403 },
+      )
+    }
+    locationId = named
+  } else {
+    const loc = await resolveUserLocation({ userId: ctx.userId })
+    if ('error' in loc) {
+      return NextResponse.json(
+        { ok: false, error: 'no CRM location — connect a sub-account first' },
+        { status: 409 },
+      )
+    }
+    locationId = loc.locationId
   }
 
-  const pit = getPitForLocation(locationId)
+  // THAT location's credential, from the one resolver.
+  const crmAuth = await getAuthForLocation(locationId)
+  const pit = crmAuth.token
   if (!pit) {
     return NextResponse.json(
-      { ok: false, error: `no PIT configured for location ${locationId}` },
-      { status: 500 },
+      { ok: false, error: crmAuth.unresolved || `no CRM credential for location ${locationId}` },
+      { status: 409 },
     )
   }
 

@@ -269,5 +269,9 @@ export async function POST(req: NextRequest) {
 
   // Success once the submission is stored. A CRM hiccup is our problem to
   // reconcile, not a reason to show this person an error and lose them.
-  return NextResponse.json({ success: true, ...out })
+  //
+  // Write-only from the caller's side (2026-12-12). `out` stays in the log
+  // line above; the contact id is an UPSERT result, so returning it told an
+  // anonymous caller whether any email was already in the house CRM, and its id.
+  return NextResponse.json({ success: true })
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { resolveUserLocation, noCrmConnectedResponse } from '@/lib/crm/user-location'
 import { crmGet, crmPost, crmPut } from '@/lib/crm'
 import { createClient as createAdmin } from '@supabase/supabase-js'
 
@@ -8,9 +9,10 @@ const admin = createAdmin(
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 )
 
+// The person's own location; the house default only for admins (lib/crm/user-location).
 async function resolveLocation(userId: string) {
-  const { data: profile } = await admin.from('profiles').select('crm_location_id').eq('id', userId).single()
-  return profile?.crm_location_id || process.env.CRM_LOCATION_ID || ''
+  const loc = await resolveUserLocation({ supabase: admin, userId })
+  return 'error' in loc ? '' : loc.locationId
 }
 
 async function syncToK2(userId: string, brandData: Record<string, unknown>) {
@@ -26,7 +28,7 @@ export async function GET() {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const locationId = await resolveLocation(user.id)
-  if (!locationId) return NextResponse.json({ error: 'No CRM location linked' }, { status: 400 })
+  if (!locationId) return noCrmConnectedResponse()
 
   try {
     const [boardsRes, voicesRes, locRes] = await Promise.allSettled([
@@ -88,7 +90,7 @@ export async function POST(request: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const locationId = await resolveLocation(user.id)
-  if (!locationId) return NextResponse.json({ error: 'No CRM location linked' }, { status: 400 })
+  if (!locationId) return noCrmConnectedResponse()
 
   try {
     const body = await request.json()

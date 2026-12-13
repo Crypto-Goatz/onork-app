@@ -74,8 +74,10 @@ export async function POST(req: NextRequest) {
   }
   // Delegate to the existing publish path.
   const base = process.env.NEXT_PUBLIC_APP_URL || 'https://www.0ncore.com'
+  // Server to server: the admin's cookie is not forwarded, so the internal
+  // secret is what makes this a house call to /api/linkedin-bot.
   const r = await fetch(`${base}/api/linkedin-bot`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-internal-secret': process.env.INTERNAL_DISPATCH_SECRET || '' },
     body: JSON.stringify({ action: 'approve', queue_id: id, user_id: post.user_id, publish_now: true }),
   })
   const out = await r.json().catch(() => ({}))

@@ -6,6 +6,8 @@ import {
   extractWorkflowInput,
   type WorkflowInput,
 } from '@/lib/workflows/blog-to-social'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { resolveUserLocation, noCrmConnectedResponse } from '@/lib/crm/user-location'
 
 function getAdmin() {
   return createAdmin(
@@ -51,17 +53,14 @@ async function authenticate(
       const supabase = await createClient()
       const user = (await supabase.auth.getSession()).data.session?.user ?? null
       if (user) {
-        // Get user's location
-        const { data: profile } = await getAdmin()
-          .from('profiles')
-          .select('crm_location_id')
-          .eq('id', user.id)
-          .single()
+        // The user's location — the one rule (lib/crm/user-location.ts):
+        // never the house account for a non-admin.
+        const own = await resolveUserLocation({ userId: user.id })
 
         return {
           authorized: true,
           userId: user.id,
-          locationId: profile?.crm_location_id || undefined,
+          locationId: 'error' in own ? undefined : own.locationId,
         }
       }
     } catch {
@@ -85,12 +84,35 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
   }
 
-  // Resolve locationId: from body, from auth profile, or from header
-  const locationId =
-    (body.locationId as string) ||
-    auth.locationId ||
-    req.headers.get('x-location-id') ||
-    ''
+  // Resolve locationId.
+  //
+  // A signed-in person acts on a location they own (2026-12-12: body.locationId
+  // and x-location-id were taken unchecked, so any session could post to the
+  // house account's social profiles and email its contacts). Only the
+  // webhook-secret and known-PIT callers, who already hold house credentials,
+  // may name a location freely.
+  let locationId = ''
+  if (auth.userId) {
+    const named = String(body.locationId || req.headers.get('x-location-id') || '').trim()
+    if (named) {
+      if (!(await canUseLocation(auth.userId, named))) {
+        return NextResponse.json(
+          { error: 'That CRM account is not connected to your 0nCore account.' },
+          { status: 403 }
+        )
+      }
+      locationId = named
+    } else {
+      const loc = await resolveUserLocation({ userId: auth.userId })
+      if ('error' in loc) return noCrmConnectedResponse()
+      locationId = loc.locationId
+    }
+  } else {
+    locationId =
+      (body.locationId as string) ||
+      req.headers.get('x-location-id') ||
+      ''
+  }
 
   if (!locationId) {
     return NextResponse.json(

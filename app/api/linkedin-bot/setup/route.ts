@@ -3,6 +3,8 @@
 // Idempotent — safe to call multiple times
 
 import { NextRequest, NextResponse } from 'next/server'
+import { timingSafeEqual } from 'crypto'
+import { verifyAdmin } from '@/lib/admin-gate'
 
 const CRM_BASE = 'https://services.leadconnectorhq.com'
 const API_VERSION = '2021-07-28'
@@ -24,6 +26,16 @@ async function crmFetch(path: string, opts: RequestInit = {}) {
 }
 
 export async function POST(req: NextRequest) {
+  // One-time HOUSE setup: creates pipelines and custom fields in the house
+  // account (CRM_LOCATION_ID) and returns their ids. It had no check at all
+  // until 2026-12-12. Admin session or the internal dispatch secret only.
+  const secret = process.env.INTERNAL_DISPATCH_SECRET || ''
+  const presented = req.headers.get('x-internal-secret') || ''
+  const internal = !!secret && !!presented && presented.length === secret.length && timingSafeEqual(Buffer.from(presented), Buffer.from(secret))
+  if (!internal && !(await verifyAdmin()).ok) {
+    return NextResponse.json({ error: 'Admins only.' }, { status: 403 })
+  }
+
   const locationId = process.env.CRM_LOCATION_ID
   if (!locationId) return NextResponse.json({ error: 'CRM_LOCATION_ID env var not set' }, { status: 500 })
   const results: Record<string, unknown> = {}

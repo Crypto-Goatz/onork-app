@@ -80,7 +80,10 @@ export async function POST(
   }))
 
   // 5. Execute the workflow
-  const locationId = workflow.location_id || process.env.CRM_LOCATION_ID || ''
+  // The workflow's own location only. The house env default here labelled
+  // other accounts' executions as the house location's (execution itself
+  // resolves the owner's location in /api/automations/execute).
+  const locationId = workflow.location_id || ''
   const startTime = Date.now()
   const results: any[] = []
 

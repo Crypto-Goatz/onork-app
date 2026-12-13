@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { execute } from '@/lib/0nmcp-client'
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient()
-  const user = (await supabase.auth.getSession()).data.session?.user ?? null
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // HOUSE ACCOUNT ONLY (2026-12-12). The 0nMCP server runs every task on its
+  // own (house) connections, whoever asks — the same reason /api/0nmcp/mcp
+  // tools/call is admin-gated. A person's own account is served by /api/mcp.
+  const gate = await verifyAdmin()
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.userId ? 'Admins only.' : 'Unauthorized' }, { status: gate.userId ? 403 : 401 })
   }
 
   try {

@@ -5,6 +5,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { resolveUserLocation, noCrmConnectedResponse } from '@/lib/crm/user-location'
 
 function admin() {
   return createClient(
@@ -13,26 +15,32 @@ function admin() {
   )
 }
 
-async function resolveContext(req: NextRequest) {
+/**
+ * 2026-12-12: ?locationId= picked ANY location, and PUT upserts on
+ * location_id with the service client — so any signed-in person could rewrite
+ * the house bot's config (system prompt, auto_execute, checkout rights). A
+ * named location must now be one the person owns; otherwise their own.
+ */
+async function resolveContext(req: NextRequest): Promise<{ user: { id: string }; locationId: string } | NextResponse> {
   const supabase = await createServerClient()
   const user = (await supabase.auth.getSession()).data.session?.user ?? null
-  if (!user) return null
+  if (!user) return NextResponse.json({ error: 'Please sign in first.' }, { status: 401 })
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('crm_location_id')
-    .eq('id', user.id)
-    .maybeSingle()
-
-  const locationId = req.nextUrl.searchParams.get('locationId') || profile?.crm_location_id || null
-  if (!locationId) return null
-
-  return { user, locationId }
+  const named = (req.nextUrl.searchParams.get('locationId') || '').trim()
+  if (named) {
+    if (!(await canUseLocation(user.id, named))) {
+      return NextResponse.json({ error: 'That CRM account is not connected to your 0nCore account.' }, { status: 403 })
+    }
+    return { user, locationId: named }
+  }
+  const loc = await resolveUserLocation({ supabase, userId: user.id })
+  if ('error' in loc) return noCrmConnectedResponse()
+  return { user, locationId: loc.locationId }
 }
 
 export async function GET(req: NextRequest) {
   const ctx = await resolveContext(req)
-  if (!ctx) return NextResponse.json({ error: 'Unauthorized or no location' }, { status: 401 })
+  if (ctx instanceof NextResponse) return ctx
 
   const { data } = await admin()
     .from('conversation_ai_config')
@@ -73,7 +81,7 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   const ctx = await resolveContext(req)
-  if (!ctx) return NextResponse.json({ error: 'Unauthorized or no location' }, { status: 401 })
+  if (ctx instanceof NextResponse) return ctx
 
   const body = await req.json()
 
