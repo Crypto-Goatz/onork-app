@@ -984,7 +984,7 @@
   },
   "app/api/cron/daily-post/route.ts": {
    "access": "cron-secret",
-   "why": "x-cron-secret or ?secret= equals CRON_SECRET (fails closed). Scheduled in vercel.json but Vercel sends Authorization, so the scheduled run always 403s (functional bug). | 2026-12-13: Bearer CRON_SECRET or a signed-in admin"
+   "why": "Bearer CRON_SECRET (what the Vercel scheduler sends) or a signed-in admin. The old second check on x-cron-secret / ?secret= is gone: it made every scheduled run 403."
   },
   "app/api/cron/drain-webhook-events/route.ts": {
    "access": "cron-secret",
