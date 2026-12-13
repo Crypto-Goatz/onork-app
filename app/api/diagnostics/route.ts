@@ -97,14 +97,25 @@ export async function GET(req: NextRequest) {
     detail: snaps.error ?? `${snaps.snapshots.length} snapshots available.`,
     fix: snaps.error ? 'Needs the agency app install (snapshots.readonly).' : undefined,
   })
-  const masterId = process.env.CRM_MASTER_SNAPSHOT_ID || 'WHGzGLK0RKBFVAM439au'
-  const master = snaps.snapshots.find((s) => s.id === masterId)
-  add({
-    id: 'master-snapshot', area: 'Provisioning', what: 'The snapshot new clients receive exists',
-    state: master ? 'pass' : snaps.error ? 'skip' : 'fail',
-    detail: master ? `New clients get "${master.name}".` : `Snapshot ${masterId} was not found on this agency.`,
-    fix: master ? undefined : 'Set CRM_MASTER_SNAPSHOT_ID to a snapshot that exists.',
-  })
+  // No default id: lib/provision.ts sends no snapshot when this is unset, so
+  // the check reports exactly that instead of grading a fallback nobody uses.
+  const masterId = (process.env.CRM_MASTER_SNAPSHOT_ID || '').trim()
+  if (!masterId) {
+    add({
+      id: 'master-snapshot', area: 'Provisioning', what: 'The snapshot new clients receive exists',
+      state: 'warn',
+      detail: 'No snapshot is set (CRM_MASTER_SNAPSHOT_ID is empty), so new client accounts are created without one.',
+      fix: 'When a clean client template snapshot exists, set CRM_MASTER_SNAPSHOT_ID to its id.',
+    })
+  } else {
+    const master = snaps.snapshots.find((s) => s.id === masterId)
+    add({
+      id: 'master-snapshot', area: 'Provisioning', what: 'The snapshot new clients receive exists',
+      state: master ? 'pass' : snaps.error ? 'skip' : 'fail',
+      detail: master ? `New clients get "${master.name}".` : `Snapshot ${masterId} was not found on this agency.`,
+      fix: master ? undefined : 'Set CRM_MASTER_SNAPSHOT_ID to a snapshot that exists.',
+    })
+  }
 
   // ── billing ──
   const saas = await readSaas(companyId)

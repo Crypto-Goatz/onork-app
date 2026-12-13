@@ -117,11 +117,20 @@ export async function provisionSubLocation(userId: string): Promise<ProvisionRes
      * and NONE of the snapshot's workflows, triggers, actions or widget embeds.
      * That is the difference between a client arriving wired and arriving bare.
      *
-     * Configurable because there are currently TWO snapshots on the account
-     * with the identical name "0nMCP Sub-Location - CORE ACCOUNT" — an env var
-     * means correcting it is a setting, not a deploy.
+     * NO DEFAULT SNAPSHOT (2026-12-12). The snapshot comes ONLY from
+     * CRM_MASTER_SNAPSHOT_ID. There used to be a hardcoded fallback id here, so
+     * an empty setting still attached it; the old default was not a clean
+     * client template. With the setting unset, a client account is created with
+     * NO snapshot and the log says so. Attaching a template snapshot later is a
+     * setting change, not a code change (the host applies env changes on the
+     * next deploy).
      */
-    const masterSnapshotId = process.env.CRM_MASTER_SNAPSHOT_ID || 'WHGzGLK0RKBFVAM439au'
+    const masterSnapshotId = (process.env.CRM_MASTER_SNAPSHOT_ID || '').trim()
+    if (masterSnapshotId) {
+      console.log(`[provision] Snapshot ${masterSnapshotId} (CRM_MASTER_SNAPSHOT_ID) rides on the new sub-account for ${profile.email}`)
+    } else {
+      console.warn(`[provision] NO SNAPSHOT: CRM_MASTER_SNAPSHOT_ID is not set, so the new sub-account for ${profile.email} is created without one`)
+    }
 
     const createBody = JSON.stringify({
       companyId: process.env.CRM_COMPANY_ID || '',
