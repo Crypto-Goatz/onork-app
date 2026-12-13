@@ -5,12 +5,14 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
-import { SALE_LINKS, isPaidSlug, type BillingInterval } from '@/lib/pricing'
+import { SALE_LINKS, isPaidSlug, soldInterval, type BillingInterval } from '@/lib/pricing'
 
 export async function GET(req: NextRequest) {
   const plan = req.nextUrl.searchParams.get('plan')
-  const interval: BillingInterval = req.nextUrl.searchParams.get('interval') === 'year' ? 'year' : 'month'
+  const asked: BillingInterval = req.nextUrl.searchParams.get('interval') === 'year' ? 'year' : 'month'
+  // Only plans on sale (Pro, Agency, Enterprise); Starter and anything else go back to the price list.
   if (!isPaidSlug(plan)) return NextResponse.redirect(new URL('/pricing', req.url))
+  const interval = soldInterval(plan, asked) // no yearly Pro: a yearly request is the monthly link
   const supabase = await createServerClient()
   const user = (await supabase.auth.getSession()).data.session?.user ?? null
   if (!user?.email) {

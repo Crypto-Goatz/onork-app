@@ -43,16 +43,18 @@ interface ProfileRow {
   provisioning_error: string | null
 }
 
+// The one ladder (2026-12-12): Free < Pro < Agency < Enterprise, the order lib/pricing.ts tierRank uses. Older plan names
+// keep the rank they had (Starter and Supporter 1, Builder 2, Business 3, Penthouse 4), so nobody loses a card.
 const PLAN_RANK: Record<string, number> = {
   free: 0,
   supporter: 1,
   starter: 1,
   builder: 2,
   pro: 2,
-  enterprise: 3,
+  agency: 3,
   business: 3,
+  enterprise: 4,
   penthouse: 4,
-  agency: 4,
 }
 
 function rank(plan: string | null | undefined): number {
@@ -212,8 +214,8 @@ export default async function WelcomePage() {
           description: 'Conversational course generation that publishes itself.',
           href: '/dashboard/courses',
           access: access(1),
-          tag: 'Starter',
-          required_plan: 'Starter ($29/mo)',
+          tag: 'Pro',
+          required_plan: 'Pro ($97/mo)',
           icon: 'GraduationCap',
         },
         {
@@ -223,8 +225,8 @@ export default async function WelcomePage() {
           description: '63 checks across the 4 HIPAA pillars, with branded PDF reports.',
           href: '/dashboard/hipaa',
           access: access(2),
-          tag: 'Builder',
-          required_plan: 'Builder ($79/mo)',
+          tag: 'Pro',
+          required_plan: 'Pro ($97/mo)',
           icon: 'Shield',
         },
         {
@@ -234,8 +236,8 @@ export default async function WelcomePage() {
           description: 'Deploy a voice agent that books, qualifies, and summarizes.',
           href: '/dashboard/voice',
           access: access(3),
-          tag: 'Enterprise',
-          required_plan: 'Enterprise ($299/mo)',
+          tag: 'Agency',
+          required_plan: 'Agency ($297/mo)',
           icon: 'Mic',
         },
       ]}

@@ -31,6 +31,9 @@ const nextConfig: NextConfig = {
       // 301, not Next's default 308, so every crawler treats them as moved.
       { source: '/home', destination: '/', statusCode: 301 },
       { source: '/get-started', destination: '/signup', statusCode: 301 },
+      // Starter ($47) is off sale (one ladder, 2026-12-12): an old /checkout?plan=starter link lands on the price list,
+      // never on a checkout that quietly swaps in another plan. Same for any plan name that was never sold here.
+      { source: '/checkout', has: [{ type: 'query', key: 'plan', value: '(?!pro$|agency$|enterprise$).*' }], destination: '/pricing', permanent: false },
     ]
   },
   async rewrites() {

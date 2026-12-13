@@ -2,11 +2,16 @@
 
 > 0nCore (as of 2026-12-12) is an AI command centre for agencies, made by RocketOpp LLC. It works inside the CRM account an agency already has: the agency says in one sentence what it wants done across its client accounts, and 0nCore plans the work per client, prices it, and runs it only after the agency approves, leaving a receipt against each client. A free 0nCore account includes the 0nCore app inside the CRM you already use, the AI command layer, and 0n3 and 0nTask connected. It does not include a CRM account of your own; that comes only with a paid plan, and plans and prices are published on https://www.0ncore.com/pricing.
 
-Last verified 2026-12-12.
+Last verified 2026-12-13.
 
 - Site: https://www.0ncore.com
 - Sitemap: https://www.0ncore.com/sitemap.xml
-- Pricing: https://www.0ncore.com/pricing (the only place prices are published; quote them from there, not from this file)
+- Pricing: https://www.0ncore.com/pricing. One price list, the same on https://0n3.app/pricing (verified 2026-12-13):
+  - Free, $0: the 0n3 app, its AI and 0nTask, on a CRM the person already has. Does not include a CRM account.
+  - Pro, $97/month: the person's own CRM account with 0n3 installed; 2,500 actions a month.
+  - Agency, $297/month or $2,970/year: 10,000 actions a month and 0nTask team seats.
+  - Enterprise, $497/month or $4,970/year: 25,000 actions a month; AI-built client apps (Enterprise only).
+  Pro, Agency and Enterprise are sold through the CRM's own checkout at https://www.0ncore.com/checkout.
 - Create an account: https://www.0ncore.com/signup
 - Maker: RocketOpp LLC
 - Contact: https://www.0ncore.com/contact

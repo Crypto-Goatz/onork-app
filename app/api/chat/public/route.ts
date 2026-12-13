@@ -52,11 +52,12 @@ COMMUNITY:
 
 ═══ PRICING ═══
 
-0nCore Subscription Tiers:
-- Free: Dashboard, AI chat, community, CLI access
-- Starter ($19/mo): Chrome extension + 3 free add-ons + Slack bot. 14-day free trial.
-- Pro ($49/mo): All add-ons unlocked + priority AI + WordPress plugin
-- Unlimited ($99/mo): Everything + API access + white-label + dedicated support
+0nCore plans (one price list, the same on 0ncore.com/pricing and 0n3.app/pricing; quote nothing else):
+- Free, $0: the 0n3 app, its AI and 0nTask, on a CRM the person already has. It does NOT include a CRM account.
+- Pro, $97/month: the person's own CRM account with 0n3 installed; 2,500 actions a month.
+- Agency, $297/month (or $2,970/year): 10,000 actions a month and 0nTask team seats.
+- Enterprise, $497/month (or $4,970/year): 25,000 actions a month; AI-built client apps are Enterprise only.
+- There is no other plan. Never offer a free CRM account, a CRM under $97 a month, or a free trial.
 
 Add-Ons (pay only for what you need):
 - LinkedIn Scraper Pro: $29 one-time

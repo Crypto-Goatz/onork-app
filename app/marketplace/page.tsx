@@ -16,7 +16,7 @@ import {
   Wand2,
   Zap,
 } from 'lucide-react'
-import { CATEGORIES, ADDONS, PUBLIC_ADDON_COUNT, getAddonBySlug } from '@/lib/marketplace-data'
+import { CATEGORIES, ADDONS, PUBLIC_ADDON_COUNT, getAddonBySlug, REQUIRED_PLAN_LABEL } from '@/lib/marketplace-data'
 import AnimatedGrid from '@/components/animated-grid'
 import AppCatalog from '@/components/app-catalog'
 import AnimatedConnectors from '@/components/animated-connectors'
@@ -267,7 +267,7 @@ export default function MarketplacePage() {
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <span className="font-mono text-xs uppercase tracking-widest text-white/40">
-                  Requires {featured.requiredPlan} plan
+                  Requires {REQUIRED_PLAN_LABEL[featured.requiredPlan]} plan
                 </span>
               </div>
             </div>

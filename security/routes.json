@@ -461,8 +461,8 @@
    "why": "session; plan read from 0n3 by session email (no email_confirmed_at check; 0 unconfirmed signed-in users measured)"
   },
   "app/api/billing/subscribe/route.ts": {
-   "access": "user",
-   "why": "session; creates Stripe customer + checkout session on a GET (CSRF-able, harmless); tier allow-listed; redirect to Stripe url only"
+   "access": "public",
+   "why": "Redirect only: an old subscribe link forwards to /checkout for a plan on sale, else /pricing. No session, no data, no charge."
   },
   "app/api/booking/create/route.ts": {
    "access": "public",

@@ -11,7 +11,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react'
-import { TIERS } from '@/lib/pricing'
+import { PUBLIC_TIERS } from '@/lib/pricing'
 import { SITE, siteNodes, orgRef, faqPage, graph, jsonLdScript } from '@/lib/seo/jsonld'
 import AnimatedGrid from '@/components/animated-grid'
 import AnimatedConnectors from '@/components/animated-connectors'
@@ -20,12 +20,12 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 export const metadata: Metadata = {
-  title: '0nCore Pricing — One platform. Every capability.',
+  title: '0nCore Pricing: Free, Pro $97, Agency $297, Enterprise $497',
   description:
-    '1,598 tools across 106 services. Visual automation builder. AI agent crews. Course builder. Lead magnet loop. From $0 to enterprise — pick your tier.',
+    'One price list, the same on 0n3.app. Free: the 0n3 app on a CRM you already have. Pro $97/mo with your own CRM account and 2,500 actions; Agency $297/mo, 10,000 actions; Enterprise $497/mo, 25,000 actions and AI-built client apps.',
   openGraph: {
-    title: '0nCore Pricing — Every capability, one platform',
-    description: 'From $0 to enterprise. The full 0nMCP v4.10 stack — UCP, Marketplace, Course Builder, Website Builder, SaaS Factory and the Agentic Automation Generator. AI-built client apps on Enterprise.',
+    title: '0nCore Pricing: Free, Pro $97, Agency $297, Enterprise $497',
+    description: 'Free is the 0n3 app on a CRM you already have. Pro, Agency and Enterprise add your own CRM account with 0n3 in it: 2,500, 10,000 or 25,000 actions a month. AI-built client apps on Enterprise.',
     url: `${SITE}/pricing`,
   },
   alternates: { canonical: `${SITE}/pricing` },
@@ -42,11 +42,10 @@ const TIER_ICON: Record<string, { icon: React.ComponentType<{ className?: string
   enterprise: { icon: Crown, color: '#f59e0b' },
 }
 
+// What Pro itself replaces. App builders (Bubble.io, Retool) are not on this list: AI-built client apps are Enterprise only.
 const COMPARE_ROWS = [
   { name: 'HubSpot Starter', price: '$20/seat', sub: 'CRM only' },
   { name: 'Make.com Pro', price: '$29/mo', sub: 'Workflows only' },
-  { name: 'Bubble.io Pro', price: '$134/mo', sub: 'App builder only' },
-  { name: 'Retool Team', price: '$50/seat', sub: 'Internal tools only' },
   { name: 'CrewAI Cloud', price: '$99/mo', sub: 'Agents only' },
 ]
 
@@ -73,12 +72,12 @@ const PILLARS = [
 
 const PRICING_FAQ = [
   {
-    q: 'Is the Free tier actually free forever?',
-    a: 'Yes. 0nMCP itself is open source — npm i 0nmcp. The Free tier on 0nCore stays free as long as you stay under 100 monthly tool executions.',
+    q: 'What is in Free?',
+    a: 'The 0n3 app, its AI and 0nTask, on a CRM you already have, with 100 actions a month. Free does not include a CRM account. Your own CRM account, with 0n3 already in it, starts with Pro at $97 a month.',
   },
   {
-    q: 'Can I cancel anytime?',
-    a: 'Yes — no annual lock-in. Stripe-hosted billing portal handles cancel/upgrade/downgrade in two clicks.',
+    q: 'Can I change or cancel anytime?',
+    a: 'Yes. Pro, Agency and Enterprise are billed through your own CRM account, so you move up, down or cancel from that account\'s billing page. Signed in to 0n3, the Billing page shows the exact new price first and takes you there.',
   },
   {
     q: 'Can I bring my own MCP servers?',
@@ -93,8 +92,12 @@ const PRICING_FAQ = [
     a: '30-day money-back, no questions asked. Email mike@rocketopp.com.',
   },
   {
-    q: 'How does the metered overage work?',
-    a: 'Each tier has a soft monthly cap on tool executions. Going over auto-bills $0.10/execution — or you can upgrade in one click.',
+    q: 'What counts as an action, and what happens at the limit?',
+    a: 'Each step 0n3 runs for you (a tool call, an API call, a job step) is one action. Pro includes 2,500 a month, Agency 10,000 and Enterprise 25,000. At the limit, 0n3 tells you which plan raises it. There is no per-action charge on these plans.',
+  },
+  {
+    q: 'Can I pay yearly?',
+    a: 'Agency ($2,970 a year) and Enterprise ($4,970 a year) can be paid yearly: two months free. Pro is monthly only.',
   },
 ]
 
@@ -109,17 +112,16 @@ export default function PricingPage() {
               '@type': 'Product',
               name: '0nCore',
               description:
-                '1,598 tools across 106 services. Visual automation builder. AI agent crews. From $0 to enterprise.',
+                'Free: the 0n3 app on a CRM you already have. Pro $97/mo, Agency $297/mo and Enterprise $497/mo include your own CRM account with 0n3 in it.',
               brand: { '@type': 'Brand', name: '0nORK' },
               manufacturer: orgRef,
               url: `${SITE}/pricing`,
-              // EVERY tier, free included. The free tier was filtered out, which
-              // made the cheapest advertised price $47 — the one number the whole
-              // site is built to contradict. An Offer at 0 is valid and is what a
-              // price-range rich result reads.
-              offers: TIERS.filter((t) => t.priceCents !== null).map((t) => ({
+              // EVERY plan on sale, Free included (an Offer at 0 is valid and is what a price-range rich result reads),
+              // and nothing off sale: Starter is not offered.
+              offers: PUBLIC_TIERS.filter((t) => t.priceCents !== null).map((t) => ({
                 '@type': 'Offer',
                 name: `0nCore ${t.name}`,
+                description: `${t.tagline} ${t.actions.toLocaleString('en-US')} actions a month included.`,
                 price: ((t.priceCents ?? 0) / 100).toFixed(2),
                 priceCurrency: 'USD',
                 availability: 'https://schema.org/InStock',
@@ -260,13 +262,15 @@ export default function PricingPage() {
               From solo to enterprise.
             </span>
           </h2>
+          <p className="mx-auto mt-4 max-w-2xl text-sm text-white/60">
+            Free is the 0n3 app on a CRM you already have. Pro, Agency and Enterprise include your own CRM account with 0n3 in it.
+            The same prices are on 0n3.app.
+          </p>
         </div>
 
         {(() => {
-          const topTiers = TIERS.filter((t) => ['free', 'starter', 'pro'].includes(t.slug))
-          const bottomTiers = TIERS.filter((t) => ['agency', 'enterprise'].includes(t.slug))
 
-          const renderTier = (tier: typeof TIERS[number]) => {
+          const renderTier = (tier: typeof PUBLIC_TIERS[number]) => {
             const accent = TIER_ICON[tier.slug] ?? TIER_ICON.starter
             const Icon = accent.icon
             return (
@@ -371,14 +375,9 @@ export default function PricingPage() {
 
           return (
             <>
-              {/* Top row — Free / Starter / Pro */}
-              <div className="grid gap-5 lg:grid-cols-3">
-                {topTiers.map(renderTier)}
-              </div>
-
-              {/* Bottom row — Agency / Enterprise */}
-              <div className="mt-5 grid gap-5 lg:grid-cols-2">
-                {bottomTiers.map(renderTier)}
+              {/* One row: Free / Pro / Agency / Enterprise, the same ladder as 0n3.app */}
+              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                {PUBLIC_TIERS.map(renderTier)}
               </div>
             </>
           )
@@ -402,11 +401,11 @@ export default function PricingPage() {
               </span>
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-sm text-white/60">
-              Five tools, five logins, five bills. Or one 0nCore. Math's the same either way.
+              Three tools, three logins, three bills. Or one 0nCore, with your own CRM account in it.
             </p>
           </div>
 
-          <div className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="mt-12 grid gap-3 sm:grid-cols-3">
             {COMPARE_ROWS.map((row) => (
               <div
                 key={row.name}
@@ -433,7 +432,7 @@ export default function PricingPage() {
                   <span className="bg-gradient-to-br from-[#7ed957] via-[#00d4ff] to-[#a78bfa] bg-clip-text text-transparent">
                     $97/mo
                   </span>
-                  <span className="ml-2 text-sm font-normal text-white/55">— all of the above + 9 more</span>
+                  <span className="ml-2 text-sm font-normal text-white/55">your own CRM account, 2,500 actions a month</span>
                 </p>
               </div>
             </div>

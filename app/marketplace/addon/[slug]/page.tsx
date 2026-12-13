@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Check } from 'lucide-react'
-import { ADDONS, CATEGORIES, getAddonBySlug, getRelatedAddons } from '@/lib/marketplace-data'
+import { ADDONS, CATEGORIES, getAddonBySlug, getRelatedAddons, REQUIRED_PLAN_LABEL } from '@/lib/marketplace-data'
 import { isOwner } from '@/lib/owner'
 import { AddToCartButton } from './add-to-cart'
 
@@ -209,7 +209,7 @@ export default async function AddonDetailPage({ params }: { params: Promise<{ sl
                   <span
                     className="rounded-md px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em]"
                     style={{ background: `${PLAN_COLORS[addon.requiredPlan]}15`, color: PLAN_COLORS[addon.requiredPlan], border: `1px solid ${PLAN_COLORS[addon.requiredPlan]}25` }}
-                  >Requires {addon.requiredPlan}</span>
+                  >Requires {REQUIRED_PLAN_LABEL[addon.requiredPlan]}</span>
                 </div>
                 <AddToCartButton slug={addon.slug} name={addon.name} price={addon.price} priceLabel={addon.priceLabel} />
                 <ul className="mt-4 list-none p-0">

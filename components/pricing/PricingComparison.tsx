@@ -1,68 +1,43 @@
 import { Fragment } from 'react'
 import { Check, Minus } from 'lucide-react'
-import { TIERS } from '@/lib/pricing'
+import { PUBLIC_TIERS } from '@/lib/pricing'
 
-// Detailed feature matrix — grouped rows × 5 tiers. Cell = true (✓) | false (—) | string.
-// Column order matches TIERS: free, starter, pro, agency, enterprise.
+// Detailed feature matrix: grouped rows x the four plans on sale. Cell = true (check) | false (dash) | string.
+// Column order matches PUBLIC_TIERS: free, pro, agency, enterprise (the one ladder, the same on 0n3.app).
+// Every number here is a limit 0n3's gates enforce for that plan (0n3 billing.js LIMITS); nothing is a promise beyond them.
 type Cell = boolean | string
-type Row = { feat: string; cells: [Cell, Cell, Cell, Cell, Cell] }
+type Row = { feat: string; cells: [Cell, Cell, Cell, Cell] }
 type Group = { label: string; rows: Row[] }
 
 const GROUPS: Group[] = [
   {
     label: 'Usage & limits',
     rows: [
-      { feat: 'Tool executions / month', cells: ['100', '2,000', '15,000', 'Unlimited', 'Unlimited'] },
-      { feat: 'Connected services', cells: ['1', 'Unlimited', 'Unlimited', 'Unlimited', 'Unlimited'] },
-      { feat: 'Active automations', cells: [false, '10', 'Unlimited', 'Unlimited', 'Unlimited'] },
-      { feat: 'Sub-accounts', cells: [false, false, false, '10', 'Unlimited'] },
+      { feat: 'Actions a month included', cells: ['100', '2,500', '10,000', '25,000'] },
+      { feat: 'Connected apps', cells: ['5', 'Any number', 'Any number', 'Any number'] },
+      { feat: 'Automated jobs', cells: ['3', '100', '250', 'Any number'] },
+      { feat: 'Workspaces', cells: ['1', '10', '15', 'Any number'] },
+      { feat: 'Custom domains', cells: [false, '5', '10', '25'] },
+      { feat: 'Developer apps (Sign in with 0n3)', cells: [false, '5', '10', '25'] },
     ],
   },
   {
-    label: 'Build & automate',
+    label: 'CRM',
     rows: [
-      { feat: 'Full tool catalog — 1,640+ tools, 109 services', cells: [true, true, true, true, true] },
-      { feat: 'Visual workflow builder', cells: [false, true, true, true, true] },
-      { feat: 'Switches — save & replay any run', cells: [false, true, true, true, true] },
-      { feat: 'Agentic Automation Generator', cells: [false, false, true, true, true] },
-      { feat: 'CRO9 conversion engine', cells: [false, false, true, true, true] },
+      { feat: 'Your own CRM account, with 0n3 installed', cells: [false, true, true, true] },
+      { feat: 'Every CRM feature (all but Labs)', cells: [false, true, true, true] },
+      { feat: 'Connect a CRM you already have', cells: [true, true, true, true] },
     ],
   },
   {
-    label: 'AI',
+    label: 'Build & run',
     rows: [
-      { feat: 'Jaxx AI assistant', cells: ['Read-only', 'Executes', 'Executes', 'Executes', 'Executes'] },
-      { feat: 'CrewAI agent crews', cells: [false, false, true, true, true] },
-      { feat: 'Commerce + Stripe checkout in chat', cells: [false, false, true, true, true] },
-    ],
-  },
-  {
-    label: 'Growth tools',
-    rows: [
-      { feat: 'Course Builder', cells: [false, false, true, true, true] },
-      { feat: 'Lead Magnet Loop', cells: [false, false, true, true, true] },
-      { feat: 'AI-built client apps (Client Apps) + App Factory', cells: [false, false, false, false, true] },
-      { feat: 'Website Factory', cells: [false, false, false, true, true] },
-      { feat: 'SaaS Factory', cells: [false, false, false, true, true] },
-    ],
-  },
-  {
-    label: 'Agency & scale',
-    rows: [
-      { feat: 'White-label dashboard', cells: [false, false, false, true, true] },
-      { feat: 'Bulk snapshot deploy', cells: [false, false, false, true, true] },
-      { feat: 'Client course management + revenue share', cells: [false, false, false, true, true] },
-      { feat: 'Custom MCP servers + private registry', cells: [false, false, false, false, true] },
-      { feat: 'SSO / SAML', cells: [false, false, false, false, true] },
-      { feat: 'Dedicated infra (single-tenant)', cells: [false, false, false, false, true] },
-      { feat: 'Audit log export + SOC 2 path', cells: [false, false, false, false, true] },
-      { feat: '99.9% uptime SLA', cells: [false, false, false, false, true] },
-    ],
-  },
-  {
-    label: 'Support',
-    rows: [
-      { feat: 'Support', cells: ['Community', 'Email', 'Priority', 'Dedicated Slack', 'Named CSM'] },
+      { feat: 'The 0n3 app, its AI and 0nTask', cells: [true, true, true, true] },
+      { feat: 'Desk Agent: your AI runs jobs on your computer', cells: [false, true, true, true] },
+      { feat: 'Share apps with a link', cells: [false, true, true, true] },
+      { feat: 'White-label apps and pages', cells: [false, true, true, true] },
+      { feat: '0nTask Command team seats', cells: [false, false, '3', '3'] },
+      { feat: 'AI-built client apps (Enterprise only)', cells: [false, false, false, true] },
     ],
   },
 ]
@@ -75,7 +50,7 @@ function CellValue({ value, accent }: { value: Cell; accent: boolean }) {
 }
 
 export default function PricingComparison() {
-  const cols = TIERS // free, starter, pro, agency, enterprise
+  const cols = PUBLIC_TIERS // free, pro, agency, enterprise
   return (
     <section className="relative overflow-hidden border-y border-white/5 bg-[#020810]">
       <div
@@ -135,7 +110,7 @@ export default function PricingComparison() {
                 <Fragment key={g.label}>
                   <tr className="bg-white/[0.02]">
                     <td
-                      colSpan={6}
+                      colSpan={5}
                       className="sticky left-0 px-5 py-2.5 font-mono text-[10px] font-bold uppercase tracking-widest text-[#7ed957]/80"
                     >
                       {g.label}
