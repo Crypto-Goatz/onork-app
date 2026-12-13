@@ -49,9 +49,17 @@ trust the live API — the rules below are the offline cache.
     = breaks CRM auth. (Vercel encrypts at rest already.)
 11. **NEVER say "GHL" / "Go High Level" / "HighLevel".** Always "CRM" or
     "ROCKET". Customer-facing and internal.
-12. **Server pages: `getSession`, not `getUser`.** `getUser` is a network
-    call that races middleware's cookie refresh and creates auth redirect
-    loops. Trust middleware. (Burned twice — commits `2c39f2b`, `c213498`.)
+12. **Server sessions are verified — build server clients only through
+    `lib/supabase/verify-session.ts`.** `getSession()` on a client from that
+    module sends the token to the auth server and returns the user the server
+    names, never the cookie's copy; a bare `@supabase/ssr` server client returns
+    whatever the cookie says (measured 2026-12-12: a hand-made cookie for a user
+    that does not exist was accepted). Calling `getSession()` stays the pattern —
+    it refreshes like before and adds one read-only `getUser(token)` per request.
+    Never call `getUser()` with no argument in a route (it rotates the refresh
+    token and races middleware — burned twice, `2c39f2b`, `c213498`).
+    `scripts/check-route-auth.mjs` fails the deploy on a server client made
+    anywhere else.
 13. **Always read `docs/` before building.** This repo carries living specs
     for every major surface. Build from the spec; do not freelance.
 14. **Never commit `.env.local`** or any file with secrets. `.gitignore`
@@ -129,7 +137,8 @@ onork-app/
 - Supabase email/password + magic link.
 - **0n_ token system** for any token we mint outside of Supabase
   (PITs, webhook signers, dispatch export tokens).
-- Server components use `getSession()`, never `getUser()`.
+- Server components use `getSession()` on a client from `lib/supabase/server.ts`
+  (verified via `lib/supabase/verify-session.ts`); never a bare `@supabase/ssr` client.
 
 ---
 
@@ -305,5 +314,5 @@ Same names, same shape, every site. If a site needs a new variable, propose
 it for the standard rather than diverging.
 
 The hard rules in **Critical Rules** above (Groq only, Lucide only, no inline
-styles, push to `main`, PIT `type:plain`, never say GHL, `getSession` not
+styles, push to `main`, PIT `type:plain`, never say GHL, verified `getSession` via `lib/supabase/verify-session.ts`, not
 `getUser`) apply to every page on every family site — not just this repo.
