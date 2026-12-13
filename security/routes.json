@@ -1132,7 +1132,13 @@
   },
   "app/api/domains/route.ts": {
    "access": "user",
-   "why": "Verified session only. POST registers a real domain on the company name.com account for ANY signed-in user (no plan/payment/admin check). Latent: NAMECOM_USER/NAMECOM_TOKEN not set in prod, so it 500s. Probe GET: 401/401 forged."
+   "why": "Verified session. GET checks availability and suggests names. NAMECOM_USER/NAMECOM_TOKEN are not set in prod, so both methods answer 500 there.",
+   "methods": {
+    "POST": {
+     "access": "admin",
+     "why": "verifyAdmin. Registers a domain on the company's own name.com account."
+    }
+   }
   },
   "app/api/dr/domains/[id]/route.ts": {
    "access": "admin",
