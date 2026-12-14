@@ -15,6 +15,7 @@ import { ensureLocationInstall } from './crm/location-token'
 import { writeStripeIdsToCrmContact } from './crm-billing-link'
 import { isSyntheticSignupEmail } from './test-accounts'
 import { crmAccountIncluded } from './provision/crm-account-gate'
+import { on3SnapshotId, NO_ON3_SNAPSHOT } from '@/lib/crm/on3-snapshot'
 
 const CRM_API = 'https://services.leadconnectorhq.com'
 const CRM_VERSION = '2021-07-28'
@@ -138,12 +139,13 @@ export async function provisionSubLocation(userId: string): Promise<ProvisionRes
      * setting change, not a code change (the host applies env changes on the
      * next deploy).
      */
-    const masterSnapshotId = (process.env.CRM_MASTER_SNAPSHOT_ID || '').trim()
-    if (masterSnapshotId) {
-      console.log(`[provision] Snapshot ${masterSnapshotId} (CRM_MASTER_SNAPSHOT_ID) rides on the new sub-account for ${profile.email}`)
-    } else {
-      console.warn(`[provision] NO SNAPSHOT: CRM_MASTER_SNAPSHOT_ID is not set, so the new sub-account for ${profile.email} is created without one`)
+    // (2026-12-14) No snapshot = no sub-account (lib/crm/on3-snapshot.ts).
+    const masterSnapshotId = on3SnapshotId()
+    if (!masterSnapshotId) {
+      console.error(`[provision] REFUSED for ${profile.email}: ${NO_ON3_SNAPSHOT}`)
+      return { success: false, locationId: null, locationName: '', snapshotDeployed: false, errors: [NO_ON3_SNAPSHOT] }
     }
+    console.log(`[provision] 0n3 snapshot ${masterSnapshotId} rides on the new sub-account for ${profile.email}`)
 
     const createBody = JSON.stringify({
       companyId: process.env.CRM_COMPANY_ID || '',

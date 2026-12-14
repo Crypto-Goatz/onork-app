@@ -19,6 +19,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { createClient as createServerClient } from '@/lib/supabase/server'
+import { on3SnapshotId, NO_ON3_SNAPSHOT } from '@/lib/crm/on3-snapshot'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,6 +59,8 @@ async function crmCreateLocation(name: string, email: string): Promise<{ ok: boo
   const agencyPit = process.env.CRM_AGENCY_PIT_NEW || process.env.CRM_AGENCY_PIT
   const companyId = process.env.CRM_COMPANY_ID || 'bknfhTkdDLapbwfZqQNi'
   if (!agencyPit) return { ok: false, error: 'CRM_AGENCY_PIT not set' }
+  const on3Snap = on3SnapshotId()
+  if (!on3Snap) return { ok: false, error: NO_ON3_SNAPSHOT }
 
   try {
     const res = await fetch(`${CRM_API}/locations/`, {
@@ -69,6 +72,7 @@ async function crmCreateLocation(name: string, email: string): Promise<{ ok: boo
       },
       body: JSON.stringify({
         companyId,
+        snapshotId: on3Snap,
         name,
         email,
         phone: '',

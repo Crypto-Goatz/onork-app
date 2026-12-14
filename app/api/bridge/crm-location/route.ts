@@ -45,6 +45,7 @@ import { ensureCro9Sheet } from '@/lib/cro9/sheet'
 import { createClient } from '@supabase/supabase-js'
 import { isHouseLocation } from '@/lib/crm/house-locations'
 import { isOwnerEmail } from '@/lib/owner'
+import { on3SnapshotId, NO_ON3_SNAPSHOT } from '@/lib/crm/on3-snapshot'
 
 export const runtime = 'nodejs'
 
@@ -66,7 +67,9 @@ export async function POST(req: NextRequest) {
   const source = String(body.source || '').trim()
   const brand = String(body.brand || (source === '0n3' ? '0ncore' : '0nTask')).trim()
   const tier = String(body.tier || '').trim()
-  const snapshotId = tier === 'base' ? (process.env.CRM_BASE_SNAPSHOT_ID || '') : String(body.snapshotId || '')
+  // (2026-12-14) every sub-account made here carries the 0n3 snapshot; a caller cannot pick another or none
+  const snapshotId = on3SnapshotId()
+  void tier
 
   if (!email && !explicitLocation) {
     return NextResponse.json({ error: 'email or locationId required' }, { status: 400 })
@@ -135,6 +138,7 @@ export async function POST(req: NextRequest) {
 
     // ── 2. Otherwise create it ──
     if (!locationId) {
+      if (!snapshotId) return NextResponse.json({ ok: false, error: NO_ON3_SNAPSHOT }, { status: 503 })
       locationName = businessName ? `${businessName} — ${brand}` : `${email} — ${brand}`
       // Trailing slash is REQUIRED: `/locations` 404s, `/locations/` is canonical.
       const res = await fetch(`${CRM_API}/locations/`, {
@@ -146,7 +150,7 @@ export async function POST(req: NextRequest) {
           email,
           country: 'US',
           timezone: 'America/New_York',
-          ...(snapshotId ? { snapshotId } : {}),
+          snapshotId,
         }),
       })
       const text = await res.text()

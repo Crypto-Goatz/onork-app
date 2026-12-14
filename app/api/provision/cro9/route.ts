@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 import { createClient } from '@supabase/supabase-js'
 import { verifyAdmin } from '@/lib/admin-gate'
+import { on3SnapshotId, NO_ON3_SNAPSHOT } from '@/lib/crm/on3-snapshot'
 
 const CRM_API = 'https://services.leadconnectorhq.com'
 const CRM_VERSION = '2021-07-28'
@@ -111,6 +112,8 @@ export async function POST(req: NextRequest) {
       log.push('Provisioning CRM sub-location...')
       try {
         const companyId = process.env.CRM_COMPANY_ID || ''
+        const on3Snap = on3SnapshotId()
+        if (!on3Snap) throw new Error(NO_ON3_SNAPSHOT)
         const locRes = await fetch(`${CRM_API}/locations/`, {
           method: 'POST',
           headers: {
@@ -120,6 +123,7 @@ export async function POST(req: NextRequest) {
           },
           body: JSON.stringify({
             companyId,
+            snapshotId: on3Snap,
             name: `${companyName} — CRO9`,
             email,
             phone: '',

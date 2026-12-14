@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'crypto'
 import { getAuthContext } from '@/lib/auth-context'
 import { createClient } from '@supabase/supabase-js'
 import { crmAccountIncluded } from '@/lib/provision/crm-account-gate'
+import { on3SnapshotId, NO_ON3_SNAPSHOT } from '@/lib/crm/on3-snapshot'
 
 export const dynamic = 'force-dynamic'
 
@@ -95,7 +96,9 @@ export async function POST(request: Request) {
     profileNames?.business_name ||
     (name ? `${name}'s Account` : 'New Account')
 
-  // Create CRM sub-account (location)
+  // Create CRM sub-account (location) — never without the 0n3 snapshot (2026-12-14)
+  const on3Snap = on3SnapshotId()
+  if (!on3Snap) return NextResponse.json({ error: NO_ON3_SNAPSHOT }, { status: 503 })
   try {
     const res = await fetch(`${CRM_API}/locations/`, {
       method: 'POST',
@@ -106,6 +109,7 @@ export async function POST(request: Request) {
       },
       body: JSON.stringify({
         companyId: CRM_COMPANY_ID,
+        snapshotId: on3Snap,
         name: resolvedName,
         email,
         phone: '',
