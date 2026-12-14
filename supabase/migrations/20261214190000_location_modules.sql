@@ -1,6 +1,3 @@
--- PENDING: kept out of supabase/migrations on purpose, because every Vercel build (previews included) runs
--- scripts/pre-deploy.mjs, which applies that folder to the production database. Move this file into
--- supabase/migrations/ in the commit that turns module billing on.
 -- Pick-your-modules CRM plan (2026-12-12): which modules each CRM account pays for, and the Stripe subscription that
 -- bills them. Written only by the server (service role) from lib/saas/crm-modules-server.ts; the browser never reads
 -- this table directly, so RLS is on with no policies.

@@ -49,7 +49,7 @@ export async function loadModulePrices(): Promise<Map<string, number>> {
 
 export function catalogueFor(prices: Map<string, number>) {
   return CRM_MODULES.map((m) => ({
-    key: m.key, name: m.name, blurb: m.blurb, category: m.category, priceCents: prices.get(m.key) ?? m.priceCents,
+    key: m.key, name: m.name, icon: m.icon, blurb: m.blurb, category: m.category, priceCents: prices.get(m.key) ?? m.priceCents,
     requires: m.requires ?? [], base: !!m.base, usageBilled: !!m.usageBilled, enforcedBy: m.enforcedBy, products: m.products,
   }))
 }
@@ -241,7 +241,10 @@ export async function confirmCheckout(who: Who, sessionId: string) {
   return { ok: true as const, modules, refused: w.refused }
 }
 
-/** Stripe webhook: a cancelled or unpaid subscription drops the account to the base; anything else re-syncs its lines. */
+/**
+ * Stripe webhook (called from app/api/webhooks/stripe, the 0nCore endpoint Stripe already sends subscription events to):
+ * a cancelled or unpaid subscription drops the account to the base; anything else re-syncs its lines.
+ */
 export async function onSubscriptionEvent(sub: Stripe.Subscription) {
   if (sub.metadata?.app !== APP || !isLive()) return { ignored: true }
   const locationId = sub.metadata.location_id; const companyId = sub.metadata.company_id
@@ -252,10 +255,4 @@ export async function onSubscriptionEvent(sub: Stripe.Subscription) {
   const w = await writeCrmProducts(locationId, companyId, productsFor(modules))
   await writeRecord({ location_id: locationId, company_id: companyId, modules, stripe_customer_id: String(sub.customer), stripe_subscription_id: sub.id, status: sub.status }, 'stripe-webhook')
   return { locationId, modules, refused: w.refused }
-}
-
-export function verifyWebhook(raw: string, signature: string | null): Stripe.Event | null {
-  const secret = process.env.STRIPE_CRM_MODULES_WEBHOOK_SECRET
-  if (!secret || !signature) return null
-  try { return stripe().webhooks.constructEvent(raw, signature, secret) } catch { return null }
 }

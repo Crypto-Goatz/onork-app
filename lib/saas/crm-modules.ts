@@ -36,6 +36,8 @@ export interface CrmModule {
   name: string
   /** One line, benefit first (SXO). */
   blurb: string
+  /** Lucide icon name (design system: Lucide only), drawn on a 0nCore green tile. */
+  icon: string
   category: ModuleCategory
   /** Default price in cents a month. A row in crm_module_prices overrides it. */
   priceCents: number
@@ -55,35 +57,35 @@ export interface CrmModule {
 }
 
 export const CRM_MODULES: CrmModule[] = [
-  { key: 'core', name: 'Core CRM', blurb: 'Contacts, calendar, reports and the setup guide every account starts with.', category: 'Base', priceCents: 900, products: ['crm', 'calendar', 'launchpad', 'all-reports'], base: true, enforcedBy: 'products' },
+  { key: 'core', icon: 'LayoutGrid', name: 'Core CRM', blurb: 'Contacts, calendar, reports and the setup guide every account starts with.', category: 'Base', priceCents: 900, products: ['crm', 'calendar', 'launchpad', 'all-reports'], base: true, enforcedBy: 'products' },
 
-  { key: 'texting', name: 'Two-way texting', blurb: 'Text customers from the CRM and keep every reply in one thread, with saved templates.', category: 'Conversations', priceCents: 700, products: ['2-way-text-messaging', 'sms-email-templates'], usageBilled: true, enforcedBy: 'products' },
-  { key: 'missed-call', name: 'Missed-call text back', blurb: 'Texts a caller back the moment a call is missed, so the lead stays yours.', category: 'Conversations', priceCents: 300, products: ['missed-call-text-back'], requires: ['texting'], usageBilled: true, enforcedBy: 'products' },
-  { key: 'web-chat', name: 'Website chat', blurb: 'A chat bubble on your site that lands in the same inbox.', category: 'Conversations', priceCents: 300, products: ['web-chat'], enforcedBy: 'products' },
-  { key: 'social-inbox', name: 'Facebook and Instagram inbox', blurb: 'Answer Messenger and Instagram messages without leaving the CRM.', category: 'Conversations', priceCents: 300, products: ['facebook-messenger'], enforcedBy: 'products' },
-  { key: 'google-business', name: 'Google Business messages and calls', blurb: 'Reply to Google Business Profile chats and track the calls it sends you.', category: 'Conversations', priceCents: 400, products: ['gmb-messaging', 'gmb-call-tracking'], usageBilled: true, enforcedBy: 'products' },
+  { key: 'texting', icon: 'MessageSquareText', name: 'Two-way texting', blurb: 'Text customers from the CRM and keep every reply in one thread, with saved templates.', category: 'Conversations', priceCents: 700, products: ['2-way-text-messaging', 'sms-email-templates'], usageBilled: true, enforcedBy: 'products' },
+  { key: 'missed-call', icon: 'PhoneMissed', name: 'Missed-call text back', blurb: 'Texts a caller back the moment a call is missed, so the lead stays yours.', category: 'Conversations', priceCents: 300, products: ['missed-call-text-back'], requires: ['texting'], usageBilled: true, enforcedBy: 'products' },
+  { key: 'web-chat', icon: 'MessagesSquare', name: 'Website chat', blurb: 'A chat bubble on your site that lands in the same inbox.', category: 'Conversations', priceCents: 300, products: ['web-chat'], enforcedBy: 'products' },
+  { key: 'social-inbox', icon: 'AtSign', name: 'Facebook and Instagram inbox', blurb: 'Answer Messenger and Instagram messages without leaving the CRM.', category: 'Conversations', priceCents: 300, products: ['facebook-messenger'], enforcedBy: 'products' },
+  { key: 'google-business', icon: 'MapPin', name: 'Google Business messages and calls', blurb: 'Reply to Google Business Profile chats and track the calls it sends you.', category: 'Conversations', priceCents: 400, products: ['gmb-messaging', 'gmb-call-tracking'], usageBilled: true, enforcedBy: 'products' },
 
-  { key: 'email-marketing', name: 'Email marketing', blurb: 'Newsletters, campaigns and drip sequences with open and click stats.', category: 'Marketing', priceCents: 700, products: ['email-marketing', 'campaigns', 'sms-email-templates'], usageBilled: true, enforcedBy: 'products' },
-  { key: 'social-planner', name: 'Social planner', blurb: 'Schedule posts to every social account from one calendar.', category: 'Marketing', priceCents: 500, products: ['social-planner'], enforcedBy: 'products' },
-  { key: 'reputation', name: 'Reviews and reputation', blurb: 'Ask happy customers for reviews and answer every review in one place.', category: 'Marketing', priceCents: 500, products: ['reputation-management'], usageBilled: true, enforcedBy: 'products' },
-  { key: 'links-qr', name: 'Trigger links and QR codes', blurb: 'Trackable links and QR codes that tag whoever uses them.', category: 'Marketing', priceCents: 200, products: ['trigger-links', 'qr-codes'], enforcedBy: 'products' },
+  { key: 'email-marketing', icon: 'Mail', name: 'Email marketing', blurb: 'Newsletters, campaigns and drip sequences with open and click stats.', category: 'Marketing', priceCents: 700, products: ['email-marketing', 'campaigns', 'sms-email-templates'], usageBilled: true, enforcedBy: 'products' },
+  { key: 'social-planner', icon: 'CalendarClock', name: 'Social planner', blurb: 'Schedule posts to every social account from one calendar.', category: 'Marketing', priceCents: 500, products: ['social-planner'], enforcedBy: 'products' },
+  { key: 'reputation', icon: 'Star', name: 'Reviews and reputation', blurb: 'Ask happy customers for reviews and answer every review in one place.', category: 'Marketing', priceCents: 500, products: ['reputation-management'], usageBilled: true, enforcedBy: 'products' },
+  { key: 'links-qr', icon: 'QrCode', name: 'Trigger links and QR codes', blurb: 'Trackable links and QR codes that tag whoever uses them.', category: 'Marketing', priceCents: 200, products: ['trigger-links', 'qr-codes'], enforcedBy: 'products' },
 
-  { key: 'pipelines', name: 'Sales pipelines', blurb: 'Drag deals through your stages and see what is about to close.', category: 'Sales', priceCents: 500, products: ['opportunities'], enforcedBy: 'products' },
-  { key: 'forms', name: 'Forms, surveys and quizzes', blurb: 'Capture leads with forms, surveys and quizzes that write straight to contacts.', category: 'Sales', priceCents: 400, products: ['form-builder', 'survey-builder', 'quizzes'], enforcedBy: 'products' },
-  { key: 'payments', name: 'Invoices, estimates and text-to-pay', blurb: 'Send invoices and estimates, and get paid from a text message.', category: 'Payments', priceCents: 600, products: ['invoice', 'proposals-estimates', 'text-to-pay'], enforcedBy: 'products' },
+  { key: 'pipelines', icon: 'SquareKanban', name: 'Sales pipelines', blurb: 'Drag deals through your stages and see what is about to close.', category: 'Sales', priceCents: 500, products: ['opportunities'], enforcedBy: 'products' },
+  { key: 'forms', icon: 'ClipboardList', name: 'Forms, surveys and quizzes', blurb: 'Capture leads with forms, surveys and quizzes that write straight to contacts.', category: 'Sales', priceCents: 400, products: ['form-builder', 'survey-builder', 'quizzes'], enforcedBy: 'products' },
+  { key: 'payments', icon: 'Receipt', name: 'Invoices, estimates and text-to-pay', blurb: 'Send invoices and estimates, and get paid from a text message.', category: 'Payments', priceCents: 600, products: ['invoice', 'proposals-estimates', 'text-to-pay'], enforcedBy: 'products' },
 
-  { key: 'sites', name: 'Websites and funnels', blurb: 'Build websites, landing pages and funnels with the drag-and-drop builder.', category: 'Sites', priceCents: 900, products: ['websites', 'funnels', 'html-builder'], enforcedBy: 'products' },
-  { key: 'blogs', name: 'Blog', blurb: 'Publish blog posts on your CRM-built site.', category: 'Sites', priceCents: 300, products: ['blogs'], requires: ['sites'], enforcedBy: 'products' },
+  { key: 'sites', icon: 'Globe', name: 'Websites and funnels', blurb: 'Build websites, landing pages and funnels with the drag-and-drop builder.', category: 'Sites', priceCents: 900, products: ['websites', 'funnels', 'html-builder'], enforcedBy: 'products' },
+  { key: 'blogs', icon: 'Newspaper', name: 'Blog', blurb: 'Publish blog posts on your CRM-built site.', category: 'Sites', priceCents: 300, products: ['blogs'], requires: ['sites'], enforcedBy: 'products' },
 
-  { key: 'automation', name: 'Workflows and automation', blurb: 'Follow up, tag, assign and remind automatically with the workflow builder.', category: 'Automation', priceCents: 900, products: ['workflow', 'triggers'], usageBilled: true, enforcedBy: 'products' },
+  { key: 'automation', icon: 'Workflow', name: 'Workflows and automation', blurb: 'Follow up, tag, assign and remind automatically with the workflow builder.', category: 'Automation', priceCents: 900, products: ['workflow', 'triggers'], usageBilled: true, enforcedBy: 'products' },
 
-  { key: 'courses', name: 'Courses and memberships', blurb: 'Sell courses and members-only areas, with certificates on completion.', category: 'Content', priceCents: 700, products: ['membership', 'certificates'], enforcedBy: 'products' },
-  { key: 'communities', name: 'Communities', blurb: 'A private community space for your customers or members.', category: 'Content', priceCents: 500, products: ['communities'], enforcedBy: 'products' },
+  { key: 'courses', icon: 'GraduationCap', name: 'Courses and memberships', blurb: 'Sell courses and members-only areas, with certificates on completion.', category: 'Content', priceCents: 700, products: ['membership', 'certificates'], enforcedBy: 'products' },
+  { key: 'communities', icon: 'Users', name: 'Communities', blurb: 'A private community space for your customers or members.', category: 'Content', priceCents: 500, products: ['communities'], enforcedBy: 'products' },
 
-  { key: 'affiliates', name: 'Affiliate manager', blurb: 'Pay partners a commission for the customers they send you.', category: 'Growth', priceCents: 500, products: ['affiliate-manager'], enforcedBy: 'products' },
-  { key: 'influencers', name: 'Influencer collaborations', blurb: 'Find and work with creators from inside the CRM.', category: 'Growth', priceCents: 300, products: ['gokollab'], enforcedBy: 'products' },
+  { key: 'affiliates', icon: 'Handshake', name: 'Affiliate manager', blurb: 'Pay partners a commission for the customers they send you.', category: 'Growth', priceCents: 500, products: ['affiliate-manager'], enforcedBy: 'products' },
+  { key: 'influencers', icon: 'Megaphone', name: 'Influencer collaborations', blurb: 'Find and work with creators from inside the CRM.', category: 'Growth', priceCents: 300, products: ['gokollab'], enforcedBy: 'products' },
 
-  { key: 'ai', name: 'AI tools', blurb: 'Voice AI, Conversation AI, Agent Studio and Content AI working inside your CRM.', category: 'AI', priceCents: 1500, products: [], usageBilled: true, enforcedBy: 'ceiling_plan' },
+  { key: 'ai', icon: 'Bot', name: 'AI tools', blurb: 'Voice AI, Conversation AI, Agent Studio and Content AI working inside your CRM.', category: 'AI', priceCents: 1500, products: [], usageBilled: true, enforcedBy: 'ceiling_plan' },
 ]
 
 

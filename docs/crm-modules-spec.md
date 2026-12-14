@@ -52,8 +52,9 @@ Everything together: $119/mo, which is past Pro ($97). See "Never a cheaper tier
 2. **CRM.** After Stripe accepts the change, `PUT /locations/{id}/permissions` with the agency token replaces the
    account's product list with exactly the picked products, then reads it back and reports anything the CRM refused.
 3. **Record.** `location_modules` keeps the pick, the subscription and its status.
-4. **Webhook.** `/api/crm/modules/webhook` follows renewals, failed payments and cancellations: a cancelled
-   subscription drops the account to Core.
+4. **Webhook.** The existing 0nCore Stripe endpoint (`/api/webhooks/stripe`) hands any subscription with
+   `metadata.app = 0ncore_modules` to `onSubscriptionEvent`: renewals, failed payments and cancellations follow the
+   subscription's lines, and a cancelled subscription drops the account to Core.
 
 AI tools (Voice AI, Conversation AI, Agent Studio, Content AI) are plan features, not products, and the CRM has no
 per-account switch for them. They are enforced by moving the account between two SaaS plans (with and without AI),
@@ -66,8 +67,8 @@ lines and product changes it would make. Only an account admin (or agency user) 
 
 ## To go live
 
-1. Move `supabase/pending/20261212150000_location_modules.sql` into `supabase/migrations/` (the next deploy applies it).
-2. Create the Stripe webhook to `/api/crm/modules/webhook` and set `STRIPE_CRM_MODULES_WEBHOOK_SECRET`.
+1. Database: `supabase/migrations/20261214190000_location_modules.sql` (applied 2026-12-14).
+2. Stripe webhook: none to create. Stripe already sends subscription events to `/api/webhooks/stripe`.
 3. Set `CRM_MODULES_LIVE=1` in production.
 4. Make a ceiling SaaS plan (every product on, AI off) and one with AI on; put module customers on it.
 5. Add the Custom Menu Link "CRM modules" → `https://app.0ncore.com/crm/modules` (iframe) for the accounts that sell it.

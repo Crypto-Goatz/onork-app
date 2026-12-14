@@ -1,7 +1,12 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowRight, Check, Info, Loader2, Lock, Minus, Plus, RotateCcw, Sparkles, Zap } from 'lucide-react'
+import {
+  AlertTriangle, ArrowRight, Check, Info, Loader2, Lock, Minus, Plus, RotateCcw, Sparkles, Zap,
+  AtSign, Bot, CalendarClock, ClipboardList, Globe, GraduationCap, Handshake, LayoutGrid, Mail, MapPin, Megaphone,
+  MessageSquareText, MessagesSquare, Newspaper, PhoneMissed, QrCode, Receipt, SquareKanban, Star, Users, Workflow,
+  type LucideIcon,
+} from 'lucide-react'
 import { useSso, authHeaders } from './useSso'
 import { normalizeSelection, withoutModule, diffSelection, priceSelection, applyPriceOverrides, reachesTier, type TierOffer } from '@/lib/saas/crm-modules'
 import { track } from '@/lib/track'
@@ -19,7 +24,7 @@ import { track } from '@/lib/track'
  */
 
 interface Mod {
-  key: string; name: string; blurb: string; category: string; priceCents: number
+  key: string; name: string; icon: string; blurb: string; category: string; priceCents: number
   requires: string[]; base: boolean; usageBilled: boolean; enforcedBy: 'products' | 'ceiling_plan'; products: string[]
 }
 interface Account { locationId: string; canChange: boolean; modules: string[]; source: string; monthlyCents: number; readError?: string }
@@ -27,6 +32,22 @@ interface Account { locationId: string; canChange: boolean; modules: string[]; s
 const money = (c: number) => `$${(c / 100).toFixed(c % 100 ? 2 : 0)}`
 /** What the tiers carry that modules never do, in the words a customer would use. */
 const TIER_EXTRAS = ['client portal', 'custom objects and reports', 'documents and contracts', 'webinars', 'online stores', 'loyalty', 'your branded mobile app']
+/** Module icons by the name the catalogue gives (lib/saas/crm-modules.ts). Imported one by one so the bundle stays small. */
+const ICONS: Record<string, LucideIcon> = {
+  AtSign, Bot, CalendarClock, ClipboardList, Globe, GraduationCap, Handshake, LayoutGrid, Mail, MapPin, Megaphone,
+  MessageSquareText, MessagesSquare, Newspaper, PhoneMissed, QrCode, Receipt, SquareKanban, Star, Users, Workflow,
+}
+
+/** The module's branded tile: its icon on 0nCore green, solid when the module is on. */
+function ModuleIcon({ name, on }: { name: string; on: boolean }) {
+  const Icon = ICONS[name] ?? LayoutGrid
+  return (
+    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${on ? 'bg-[color:var(--oc-green-d)] text-white' : 'bg-[color:var(--oc-green)]/12 text-[color:var(--oc-green-d)]'}`}>
+      <Icon className="h-[18px] w-[18px]" aria-hidden />
+    </span>
+  )
+}
+
 const ORDER = ['Base', 'Conversations', 'Marketing', 'Sales', 'Payments', 'Sites', 'Automation', 'Content', 'Growth', 'AI']
 
 export default function ModulePicker() {
@@ -161,14 +182,17 @@ export default function ModulePicker() {
                 return (
                   <button key={m.key} onClick={() => toggle(m)} disabled={m.base}
                     className={`rounded-xl border p-3.5 text-left transition-all disabled:cursor-default ${on ? 'border-[color:var(--oc-green-d)] bg-[color:var(--oc-green)]/[0.07]' : 'border-[color:var(--oc-border)] bg-[color:var(--oc-card)] hover:border-[color:var(--oc-text)]/30'}`}>
-                    <div className="flex items-start gap-2">
-                      <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border ${on ? 'border-transparent bg-[color:var(--oc-green-d)] text-white' : 'border-[color:var(--oc-border)]'}`}>
-                        {on ? <Check className="h-3 w-3" /> : <Plus className="h-2.5 w-2.5 text-[color:var(--oc-text)]/40" />}
-                      </span>
+                    <div className="flex items-start gap-3">
+                      <ModuleIcon name={m.icon} on={on} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
                           <span className="text-[12.5px] font-semibold text-[color:var(--oc-ink)]">{m.name}</span>
-                          <span className="oc-mono shrink-0 text-[11px] text-[color:var(--oc-text)]/60">{money(m.priceCents)}/mo</span>
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            <span className="oc-mono text-[11px] text-[color:var(--oc-text)]/60">{money(m.priceCents)}/mo</span>
+                            <span className={`flex h-4 w-4 items-center justify-center rounded-[5px] border ${on ? 'border-transparent bg-[color:var(--oc-green-d)] text-white' : 'border-[color:var(--oc-border)]'}`}>
+                              {on ? <Check className="h-3 w-3" /> : <Plus className="h-2.5 w-2.5 text-[color:var(--oc-text)]/40" />}
+                            </span>
+                          </span>
                         </span>
                         <span className="mt-0.5 block text-[11px] leading-relaxed text-[color:var(--oc-text)]/60">{m.blurb}</span>
                         <span className="mt-1.5 flex flex-wrap gap-1.5">
