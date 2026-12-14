@@ -434,7 +434,7 @@ const jsonLd = graph(
 function TableWrap({ label, children }: { label: string; children: ReactNode }) {
   // Focusable so a keyboard user can scroll a wide table on a phone.
   return (
-    <div className={s.tableWrap} role="region" aria-label={label} tabIndex={0}>
+    <div className={`${s.tableWrap} fx-rv`} role="region" aria-label={label} tabIndex={0}>
       {children}
     </div>
   )
@@ -447,7 +447,21 @@ export default function GhlAgencyDashboardPage() {
       <script {...jsonLdScript(jsonLd)} />
 
       {/* ── Hero: H1, the first sentence, the short answer, one image ── */}
-      <FxSection as="header" tone="grid" labelledBy="page-title">
+      <FxSection as="header" tone="grid" labelledBy="page-title" className={s.heroSec}>
+        {/* Full-width art behind the copy, ghosted where the words sit (Mike, 2026-12-13). */}
+        <figure className={s.heroArt}>
+          <Image
+            src={HERO_IMG}
+            alt={HERO_ALT}
+            width={1600}
+            height={900}
+            preload
+            fetchPriority="high"
+            sizes="100vw"
+            className={s.heroImage}
+          />
+          <figcaption className={s.caption}>Illustration. Not a screenshot of any product.</figcaption>
+        </figure>
         <div className={s.hero}>
           <div className={s.heroCopy}>
             <FxKicker>Agency dashboard guide</FxKicker>
@@ -484,20 +498,6 @@ export default function GhlAgencyDashboardPage() {
             </div>
           </div>
 
-          <figure className={s.figure}>
-            <Image
-              src={HERO_IMG}
-              alt={HERO_ALT}
-              width={1600}
-              height={900}
-              preload
-              fetchPriority="high"
-              sizes="(min-width: 1400px) 1320px, 100vw"
-              className={s.heroImage}
-            />
-            <figcaption className={s.caption}>Illustration. Not a screenshot of any product.</figcaption>
-          </figure>
-
           <nav className={s.toc} aria-labelledby="toc-title">
             <p className={s.tocTitle} id="toc-title">On this page</p>
             <ol className={s.tocList}>
@@ -514,35 +514,25 @@ export default function GhlAgencyDashboardPage() {
       {/* ── At a glance ── */}
       <FxSection id="at-a-glance" labelledBy="h-at-a-glance" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="At a glance"
           headingId="h-at-a-glance"
           size="sm"
           line1="What is the GHL agency dashboard, at a glance?"
           lead="The GHL agency dashboard is a fixed financial report for the whole agency, not a workspace you build. These are the facts that decide what it can do for you."
         />
-        <TableWrap label="GHL agency dashboard facts">
-          <table className={`${s.table} ${s.tableMid}`}>
-            <caption>The GHL agency dashboard in eight facts, each with its source.</caption>
-            <thead>
-              <tr>
-                <th scope="col">Question</th>
-                <th scope="col">Answer</th>
-                <th scope="col">Source</th>
-              </tr>
-            </thead>
-            <tbody>
-              {FACTS.map((f) => (
-                <tr key={f.label}>
-                  <th scope="row">{f.label}</th>
-                  <td>{f.value}</td>
-                  <td>
-                    <Cite k={f.src} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
+        <dl className={s.facts}>
+          {FACTS.map((f, i) => (
+            <div key={f.label} className={`${s.fact} fx-rv`}>
+              <span className={s.factNum} aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <dt className={s.factLabel}>{f.label}</dt>
+              <dd className={s.factValue}>{f.value}</dd>
+              <dd className={s.factSrc}>
+                Source <Cite k={f.src} />
+              </dd>
+            </div>
+          ))}
+        </dl>
         <div className={`${s.prose} ${s.wide}`}>
           <p>
             Two of these vendor articles were edited on 8 Dec 2026. If your screen differs, trust your screen
@@ -554,6 +544,7 @@ export default function GhlAgencyDashboardPage() {
       {/* ── How to open it ── */}
       <FxSection id="how-to-open" labelledBy="h-how-to-open" tone="alt" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="How to open it"
           headingId="h-how-to-open"
           size="sm"
@@ -561,6 +552,7 @@ export default function GhlAgencyDashboardPage() {
           lead="Opening the GHL agency dashboard takes four steps from an agency-level login."
         />
         <FxSteps
+          reveal
           steps={OPEN_STEPS.map((st) => ({ key: st.name, title: st.name, body: st.text }))}
           columns={4}
           aria-label="How to open the GHL agency dashboard"
@@ -577,6 +569,7 @@ export default function GhlAgencyDashboardPage() {
       {/* ── What each tab shows ── */}
       <FxSection id="tabs" labelledBy="h-tabs" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="The tabs"
           headingId="h-tabs"
           size="sm"
@@ -619,6 +612,7 @@ export default function GhlAgencyDashboardPage() {
       {/* ── Agency vs sub-account ── */}
       <FxSection id="agency-vs-sub-account" labelledBy="h-vs" tone="alt" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="Two dashboards"
           headingId="h-vs"
           size="sm"
@@ -662,6 +656,7 @@ export default function GhlAgencyDashboardPage() {
       {/* ── What it does not show ── */}
       <FxSection id="what-it-does-not-show" labelledBy="h-gap" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="The gap"
           headingId="h-gap"
           size="sm"
@@ -689,6 +684,7 @@ export default function GhlAgencyDashboardPage() {
       {/* ── Native ways to go further ── */}
       <FxSection id="native-options" labelledBy="h-native" tone="alt" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="Native options"
           headingId="h-native"
           size="sm"
@@ -733,6 +729,7 @@ export default function GhlAgencyDashboardPage() {
       {/* ── Approaches ── */}
       <FxSection id="approaches" labelledBy="h-approaches" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="Your options"
           headingId="h-approaches"
           size="sm"
@@ -779,6 +776,7 @@ export default function GhlAgencyDashboardPage() {
       {/* ── How 0nCore works ── */}
       <FxSection id="oncore" labelledBy="h-oncore" tone="alt" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="Inside your agency"
           headingId="h-oncore"
           size="sm"
@@ -804,6 +802,7 @@ export default function GhlAgencyDashboardPage() {
         </div>
         <div className={s.wide}>
           <FxSteps
+            reveal
             steps={ONCORE_FLOW.map((st) => ({ key: st.title, title: st.title, body: st.body }))}
             columns={3}
             aria-label="How 0nCore runs work across clients"
@@ -845,6 +844,7 @@ export default function GhlAgencyDashboardPage() {
       {/* ── One real run ── */}
       <FxSection id="real-run" labelledBy="h-run" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="Evidence"
           headingId="h-run"
           size="sm"
@@ -875,6 +875,7 @@ export default function GhlAgencyDashboardPage() {
       {/* ── Permissions and safety ── */}
       <FxSection id="permissions" labelledBy="h-permissions" tone="alt" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="Permissions and safety"
           headingId="h-permissions"
           size="sm"
@@ -915,6 +916,7 @@ export default function GhlAgencyDashboardPage() {
       {/* ── Cost ── */}
       <FxSection id="cost" labelledBy="h-cost" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="Price"
           headingId="h-cost"
           size="sm"
@@ -936,6 +938,7 @@ export default function GhlAgencyDashboardPage() {
       {/* ── FAQ ── */}
       <FxSection id="faq" labelledBy="h-faq" tone="alt" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="FAQ"
           headingId="h-faq"
           size="sm"
@@ -944,7 +947,7 @@ export default function GhlAgencyDashboardPage() {
         />
         <dl className={s.faq}>
           {FAQ.map((f) => (
-            <div key={f.q} className={s.faqItem}>
+            <div key={f.q} className={`${s.faqItem} fx-rv`}>
               <dt className={s.faqQ}>{f.q}</dt>
               <dd className={s.faqA}>{f.a}</dd>
             </div>
@@ -955,6 +958,7 @@ export default function GhlAgencyDashboardPage() {
       {/* ── Sources ── */}
       <FxSection id="sources" labelledBy="h-sources" padding="tight">
         <FxSectionHead
+          className="fx-rv"
           kicker="Sources"
           headingId="h-sources"
           size="sm"
@@ -983,6 +987,7 @@ export default function GhlAgencyDashboardPage() {
           <div>
             <LogoBuild size={72} loop={false} decorative className="mb-6" />
             <FxSectionHead
+              className="fx-rv"
               kicker="Try it in your agency"
               headingId="h-cta"
               line1="Plan it in one sentence."
