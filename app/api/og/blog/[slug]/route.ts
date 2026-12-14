@@ -15,6 +15,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { slugifyCategory } from '@/lib/blog/data'
 
 const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
 
@@ -122,16 +123,22 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
 
   const { data: post } = await admin
     .from('blog_posts')
-    .select('title, category_slug, subtitle, author_name, reading_time, published_at')
+    // Only columns blog_posts really has (2026-12-13). This asked for category_slug, subtitle, author_name and reading_time,
+    // which do not exist: PostgREST answered an error, `post` was null, and EVERY post's banner (and og:image) was a 404.
+    .select('title, category, author, word_count, published_at')
     .eq('slug', slug)
     .single()
 
   if (!post) {
     return new NextResponse('Not found', { status: 404 })
   }
+  const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  const categorySlug = slugifyCategory(post.category)
+  const authorName = esc(post.author || 'RocketOpp')
+  const readingTime = `${Math.max(1, Math.round((Number(post.word_count) || 0) / 230))} min read`
 
-  const visual = CATEGORY_VISUALS[post.category_slug] || CATEGORY_VISUALS['ai-automation']!
-  const titleLines = wrapText(post.title, 32)
+  const visual = CATEGORY_VISUALS[categorySlug] || CATEGORY_VISUALS['ai-automation']!
+  const titleLines = wrapText(post.title, 32) // each line is escaped where it is drawn
   const lineHeight = 38
   const titleBlockHeight = titleLines.length * lineHeight + 60
   const titleY = (310 - titleBlockHeight) / 2 + 30
@@ -167,14 +174,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
   <rect x="200" y="${titleY - 20}" width="800" height="${titleBlockHeight}" rx="16" fill="rgba(${visual.color === '#6EE05A' ? '110,224,90' : visual.color === '#00B4FF' ? '0,180,255' : visual.color === '#8b5cf6' ? '139,92,246' : visual.color === '#ef4444' ? '239,68,68' : '245,158,11'},0.03)"/>
 
   <!-- Category badge -->
-  <rect x="530" y="${titleY - 4}" width="${post.category_slug.replace(/-/g, ' ').length * 7 + 24}" height="20" rx="10" fill="${visual.color}" fill-opacity="0.12" stroke="${visual.color}" stroke-width="0.5" stroke-opacity="0.3"/>
-  <text x="600" y="${titleY + 10}" text-anchor="middle" fill="${visual.color}" font-family="Inter,system-ui,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5" text-transform="uppercase">${post.category_slug.replace(/-/g, ' ').toUpperCase()}</text>
+  <rect x="530" y="${titleY - 4}" width="${categorySlug.replace(/-/g, ' ').length * 7 + 24}" height="20" rx="10" fill="${visual.color}" fill-opacity="0.12" stroke="${visual.color}" stroke-width="0.5" stroke-opacity="0.3"/>
+  <text x="600" y="${titleY + 10}" text-anchor="middle" fill="${visual.color}" font-family="Inter,system-ui,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5" text-transform="uppercase">${categorySlug.replace(/-/g, ' ').toUpperCase()}</text>
 
   <!-- Title -->
   ${titleLines.map((line, i) => `<text x="600" y="${titleY + 40 + i * lineHeight}" text-anchor="middle" fill="#f0f4f8" font-family="Inter,system-ui,sans-serif" font-size="28" font-weight="800" letter-spacing="-0.5">${line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text>`).join('\n  ')}
 
   <!-- Meta line -->
-  <text x="600" y="${titleY + titleBlockHeight - 24}" text-anchor="middle" fill="rgba(255,255,255,0.3)" font-family="Inter,system-ui,sans-serif" font-size="11">${post.author_name || 'RocketOpp'} · ${post.reading_time || 5} min read · ${new Date(post.published_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</text>
+  <text x="600" y="${titleY + titleBlockHeight - 24}" text-anchor="middle" fill="rgba(255,255,255,0.3)" font-family="Inter,system-ui,sans-serif" font-size="11">${authorName || 'RocketOpp'} · ${readingTime || 5} min read · ${new Date(post.published_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</text>
 
   <!-- 0nCore logo text -->
   <text x="1160" y="290" text-anchor="end" fill="rgba(255,255,255,0.1)" font-family="Inter,system-ui,sans-serif" font-size="10" font-weight="700">0nCore</text>
