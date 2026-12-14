@@ -5,7 +5,8 @@
  *
  * 0nCore never spends a paid house key (OpenAI, Anthropic, Gemini) on a person. It asks 0n3 first-party, by email (RULE
  * 0-SSO): 0n3 answers with that person's OWN AI line-up, and when they have none, with the 0n3 house conversation agent
- * (unlimited Conversation AI, so free). 0n3 never uses the house account's keys for it (0n3 /api/ai/for).
+ * (unlimited Conversation AI, so free). 0n3 never uses the house account's keys for it. The door is the one 0nTask
+ * already uses: 0n3 POST /api/ai/lookup/complete { email, system, user, task }.
  */
 import { on3Url } from '@/lib/on3'
 import { createServiceClient } from '@/lib/connect/service-client'
@@ -38,10 +39,15 @@ export async function askOn3(a: On3Ask): Promise<On3Answer> {
   if (!secret) return { ok: false, error: 'This server cannot reach 0n3 AI (ON3_INTERNAL_SECRET is not set).' }
   const email = await emailFor(a.email, a.userId)
   try {
-    const r = await fetch(`${on3Url()}/api/ai/for`, {
+    const r = await fetch(`${on3Url()}/api/ai/lookup/complete`, {
       method: 'POST',
       headers: { 'x-0n3-internal': secret, 'x-0n3-app': '0nCore', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, request: a.request, context: a.context, rules: a.rules, format: a.format, kind: a.kind }),
+      body: JSON.stringify({
+        email,
+        system: a.rules || '',
+        user: [a.context ? `${a.context}\n\n` : '', a.request, a.format === 'json' ? '\n\nReply with the JSON only.' : ''].join(''),
+        task: a.format === 'json' || a.kind === 'json' ? 'json' : 'logic',
+      }),
       signal: AbortSignal.timeout(120000),
       cache: 'no-store',
     })
