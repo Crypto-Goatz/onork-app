@@ -34,7 +34,7 @@ export type NavKey =
   | 'command' | 'clients' | 'actions' | 'account'
   | 'automations' | 'content' | 'pipeline' | 'build' | 'addons'
   | 'history' | 'usage' | 'setup' | 'downloads' | 'settings'
-  | 'tools' | 'flows'
+  | 'tools' | 'flows' | 'modules'
   | 'contacts' | 'tasks' | 'calendar' | 'forms' | 'ontask' | 'on3'
   // Legacy keys still passed by older pages — kept so nothing 404s mid-port.
   | 'home' | 'dashboard' | 'log'
@@ -77,6 +77,7 @@ export const NAV_GROUPS: NavItem[][] = [
   ],
   [
     { key: 'usage', href: '/crm/billing', label: 'Plan & Usage', icon: CreditCard },
+    { key: 'modules', href: '/crm/modules', label: 'CRM modules', icon: Blocks },
     { key: 'account', href: '/crm/account', label: 'Your account', icon: UserCircle },
     { key: 'settings', href: '/crm/settings', label: 'Settings', icon: Settings },
   ],

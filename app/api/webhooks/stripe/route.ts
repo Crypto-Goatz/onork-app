@@ -3,6 +3,7 @@ import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { applyLifecycleTag, writeStripeIdsToCrmContact } from '@/lib/crm-billing-link'
 import { grantFromCheckoutSession, revokeByStripeId } from '@/lib/entitlements/grant'
+import { onSubscriptionEvent } from '@/lib/saas/crm-modules-server'
 
 function getStripe() {
   return new Stripe(process.env.STRIPE_SECRET_KEY || '', { apiVersion: '2024-06-20' as any })
@@ -281,6 +282,8 @@ export async function POST(req: Request) {
     }
     case 'customer.subscription.updated': {
       const sub = event.data.object
+      // Pick-your-modules CRM plan: the account's CRM products follow this subscription's lines (crm-modules-server.ts).
+      if (sub.metadata?.app === '0ncore_modules') { await onSubscriptionEvent(sub); break }
       await supabase.from('product_subscriptions').update({
         status: sub.status,
         current_period_start: new Date(sub.current_period_start * 1000).toISOString(),
@@ -297,6 +300,8 @@ export async function POST(req: Request) {
     }
     case 'customer.subscription.deleted': {
       const sub = event.data.object
+      // Pick-your-modules CRM plan: the account's CRM products follow this subscription's lines (crm-modules-server.ts).
+      if (sub.metadata?.app === '0ncore_modules') { await onSubscriptionEvent(sub); break }
       await supabase.from('product_subscriptions').update({ status: 'cancelled', cancel_at_period_end: false }).eq('stripe_subscription_id', sub.id)
       // Status flips to 'revoked'. NEVER a delete — we need the history of what
       // someone once owned, to re-grant it and to answer "did I ever pay for this".
