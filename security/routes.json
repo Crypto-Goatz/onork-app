@@ -1770,7 +1770,7 @@
    "access": "public",
    "why": "stub: any Authorization header -> cookie user or placeholder"
   },
-  "app/api/og/blog/[slug]/route.ts": {
+  "app/api/og/blog/[slug]/route.tsx": {
    "access": "public",
    "why": "SVG title card; service role read with no published filter; author_name/category not escaped; backing table blog_posts is anon-writable"
   },
