@@ -18,6 +18,7 @@ import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateAndStoreFeaturedImage } from '@/lib/blog/featured-image'
+import { writeBannerCopy } from '@/lib/blog/banner-headline'
 import { blogTopicKey } from '@/lib/blog-dedupe'
 
 export const maxDuration = 60
@@ -195,7 +196,8 @@ FACT RULES: Do not state any statistic, percentage, benchmark, price, tool count
     const wordCount = String(post.content || '').split(/\s+/).filter(Boolean).length
 
     // Generate + store a featured image (best-effort; null is fine).
-    const image = await generateAndStoreFeaturedImage(slug, post.title, topic.category)
+    const banner = await writeBannerCopy(post.title, post.excerpt)
+    const image = await generateAndStoreFeaturedImage(slug, post.title, topic.category, banner.scene)
 
     const { error: insertError } = await admin.from('blog_posts').insert({
       slug,
@@ -207,6 +209,7 @@ FACT RULES: Do not state any statistic, percentage, benchmark, price, tool count
       category: topic.category,
       tags: post.keywords,
       image,
+      banner_headline: banner.headline,
       author: 'RocketOpp',
       author_title: 'AI Content Engine',
       word_count: wordCount,

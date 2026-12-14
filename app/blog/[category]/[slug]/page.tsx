@@ -6,6 +6,13 @@ import { keeperFor, withoutDuplicates } from '@/lib/blog-dedupe'
 import { CRM_PLAN_NOTE, SIGNUP_CTA, SIGNUP_HREF } from '@/lib/offer'
 import CATALOG from '@/lib/catalog-count.json'
 
+// The banner is cached for a week at the edge; the version is the photo's file
+// name plus when the post last changed, so a new photo or headline is a new URL.
+function bannerUrl(post: { slug: string; image: string | null; lastModified?: string | null }, origin = 'https://www.0ncore.com'): string {
+  const v = `${(post.image || '').split('/').pop() || '0'}-${post.lastModified || ''}`
+  return `${origin}/api/og/blog/${post.slug}?v=${encodeURIComponent(v).slice(0, 80)}`
+}
+
 /**
  * The counts in the closing CTA are DERIVED (lib/catalog-count.json, measured
  * on every build, rounded down), never typed: this line used to say "1,554
@@ -50,7 +57,7 @@ export async function generateMetadata({ params }: { params: Promise<{ category:
       title: post.title, description: description || '',
       url, type: 'article',
       publishedTime: post.publishedAt, modifiedTime: post.lastModified,
-      images: [{ url: `https://www.0ncore.com/api/og/blog/${post.slug}`, width: 1200, height: 310, alt: post.title }],
+      images: [{ url: bannerUrl(post), width: 1200, height: 675, alt: post.title }],
     },
     alternates: { canonical: url },
   }
@@ -131,7 +138,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ categ
     datePublished: post.publishedAt, dateModified: post.lastModified,
     author: { '@type': 'Person', name: post.authorName },
     publisher: { '@type': 'Organization', name: '0nCore', url: 'https://www.0ncore.com', logo: { '@type': 'ImageObject', url: 'https://www.0ncore.com/brand/0ncore-logo-light.png' } },
-    image: `https://www.0ncore.com/api/og/blog/${slug}`,
+    image: bannerUrl(post),
     articleSection: post.categoryName,
     wordCount: post.wordCount,
     timeRequired: `PT${post.readingTime}M`,
@@ -152,9 +159,11 @@ export default async function BlogPostPage({ params }: { params: Promise<{ categ
       {/* Hero Image */}
       <div style={{ maxWidth: 900, margin: '0 auto', padding: 'clamp(16px, 3vw, 24px) clamp(16px, 4vw, 24px) 0' }}>
         <img
-          src={`/api/og/blog/${slug}`}
+          src={bannerUrl(post, '')}
           alt={post.title}
-          style={{ width: '100%', height: 'auto', borderRadius: 16, border: '1px solid rgba(255,255,255,0.06)' }}
+          width={1200}
+          height={675}
+          style={{ width: '100%', height: 'auto', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: 16, border: '1px solid rgba(255,255,255,0.06)', background: '#05080c' }}
         />
       </div>
 
