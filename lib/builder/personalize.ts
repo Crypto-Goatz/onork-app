@@ -112,11 +112,10 @@ export async function personalize(page: PageSpec, visitor: VisitorSignal): Promi
   if (!live.length) return { blocks: {}, provider: 'fallback', ms: 0, note: 'Nothing on this page is set to personalise.' }
 
   const prompt = brief(page, live, visitor)
-  const gk = process.env.GEMINI_API_KEY
+  // (2026-12-14) Free Groq only: a paid house key (Gemini) is never spent on a page view. No answer = the published copy.
   const qk = process.env.GROQ_API_KEY
 
   const attempts: [PersonalizeResult['provider'], () => Promise<Record<string, unknown>>][] = []
-  if (gk) attempts.push(['gemini', () => viaGemini(gk, prompt, process.env.GEMINI_MODEL || 'gemini-2.5-flash')])
   if (qk) attempts.push(['groq', () => viaGroq(qk, prompt, process.env.GROQ_MODEL || 'openai/gpt-oss-120b')])
 
   for (const [provider, run] of attempts) {
