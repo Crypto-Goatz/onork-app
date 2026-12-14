@@ -34,7 +34,7 @@ const MENU: Section[] = [
           { label: 'Website management', href: '/website-management', note: 'Build and manage client sites' },
           { label: 'Course building', href: '/course-builder', note: 'Coming — courses by command' },
           { label: 'Watch the walkthrough', href: '/0nagent', note: 'Four minutes, the whole product' },
-          { label: 'Pricing', href: '/pricing', note: 'Free to install, pay per use' },
+          { label: 'Pricing', href: '/pricing', note: 'Plans and prices' },
           { label: 'Security', href: '/security', note: 'How your credentials are held' },
         ],
       },

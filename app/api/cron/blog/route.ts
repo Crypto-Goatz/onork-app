@@ -2,11 +2,24 @@
  * Daily Blog Generator — Cron Job
  * GET /api/cron/blog — generates 1 SXO blog post per day using Groq
  * Schedule: 6:00 AM UTC daily
+ *
+ * ONE POST PER TOPIC (fixed 2026-12-12). This route used to decide a topic was
+ * unused by comparing a slug made from the TOPIC with stored slugs made from
+ * generated TITLES. They never matched, so the first five topics were rewritten
+ * 39 times under new titles (lib/blog-dedupe.json maps those duplicates to one
+ * keeper each). Now every post stores `topic_key = blogTopicKey(topic)`, a topic
+ * whose key exists is never picked, and a partial unique index on
+ * blog_posts.topic_key refuses a second post even if two runs overlap
+ * (supabase/migrations/20261212120000_blog_posts_topic_key.sql).
  */
 
-import { NextResponse } from 'next/server'
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
+import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateAndStoreFeaturedImage } from '@/lib/blog/featured-image'
+import { writeBannerCopy } from '@/lib/blog/banner-headline'
+import { blogTopicKey } from '@/lib/blog-dedupe'
 
 export const maxDuration = 60
 
@@ -75,23 +88,47 @@ function parseLooseJson(text: string): any {
   return JSON.parse(out)
 }
 
-export async function GET() {
+function slugify(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80)
+}
+
+export async function GET(req: NextRequest) {
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  if (!isCronRequest(req) && !(await verifyAdmin()).ok) return cronUnauthorized()
+  // Every call publishes a post, so a stray GET was a publish. Vercel's
+  // scheduler sends CRON_SECRET as a bearer token; anything else is refused.
+  // FAILS CLOSED: with no CRON_SECRET configured nobody may publish, rather
+  // than everybody (the old `cronSecret && …` let any anonymous GET through).
+  const cronSecret = process.env.CRON_SECRET
+  if (!cronSecret) {
+    console.error('[Blog Cron] CRON_SECRET is not set; refusing to publish')
+    return NextResponse.json({ error: 'CRON_SECRET is not configured' }, { status: 500 })
+  }
+  if (req.headers.get('authorization') !== `Bearer ${cronSecret}`) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   if (!GROQ_KEY) return NextResponse.json({ error: 'GROQ_API_KEY missing' }, { status: 500 })
 
   try {
-    const { data: existing } = await admin.from('blog_posts').select('slug')
-    const existingSlugs = new Set((existing || []).map(e => e.slug))
+    // If this read fails we cannot know what already exists, so nothing is
+    // written. (It used to fall through to "no posts yet" and pick anything.)
+    const { data: existing, error: existingError } = await admin.from('blog_posts').select('slug, topic_key')
+    if (existingError) {
+      console.error('[Blog Cron] Cannot read existing posts:', existingError.code, existingError.message)
+      return NextResponse.json({ error: `Cannot read existing posts: ${existingError.message}` }, { status: 500 })
+    }
+    const existingSlugs = new Set((existing || []).map(e => e.slug as string))
+    const usedTopicKeys = new Set((existing || []).map(e => e.topic_key as string | null).filter(Boolean))
 
-    const unused = BLOG_TOPICS.filter(t => {
-      const slug = t.topic.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80)
-      return !existingSlugs.has(slug)
-    })
+    const unused = BLOG_TOPICS.filter(t => !usedTopicKeys.has(blogTopicKey(t.topic)))
 
     if (unused.length === 0) return NextResponse.json({ message: 'All topics generated' })
 
     const topic = unused[Math.floor(Math.random() * Math.min(5, unused.length))]
+    const topicKey = blogTopicKey(topic.topic)
 
-    const prompt = `You are an expert SXO (Search Experience Optimization) content writer for 0nCore, an AI-powered CRM platform with 1,554 tools.
+    const prompt = `You are an expert SXO (Search Experience Optimization) content writer for 0nCore, an AI agency app that works inside the agency's existing CRM account.
 
 Write a blog post about: "${topic.topic}"
 Category: ${topic.category}
@@ -101,14 +138,16 @@ Return ONLY raw JSON (no markdown fences):
   "title": "compelling title under 65 chars",
   "subtitle": "one-line hook under 120 chars",
   "excerpt": "2-3 sentence teaser under 250 chars",
-  "content": "full article in markdown format. Use ## for sections, **bold** for emphasis, | tables, numbered/bulleted lists, code blocks with backticks. Minimum 1200 words. Include specific 0nCore features: K-layers, 0nMCP, CRO9, form builder, HIPAA scanner, auto-provisioning, CRM sub-locations. Use real numbers and data where possible. End with a CTA.",
+  "content": "full article in markdown format. Use ## for sections, **bold** for emphasis, | tables, numbered/bulleted lists, code blocks with backticks. Minimum 1200 words. Where it fits the topic, explain how 0nCore features work: K-layers, 0nMCP, CRO9, form builder, HIPAA scanner, auto-provisioning, CRM sub-locations. No links or URLs of any kind, and no closing call to action: the page adds its own.",
   "meta_title": "SEO title under 60 chars",
   "meta_description": "SEO description under 155 chars",
   "keywords": ["kw1", "kw2", "kw3", "kw4", "kw5"],
   "reading_time": number_of_minutes
 }
 
-SXO rules: BLUF (bottom line up front), Table Trap (include a comparison table), Information Gain (say something competitors don't). No fluff. Every paragraph earns its place.`
+SXO rules: BLUF (bottom line up front), Table Trap (include a comparison table), Information Gain (say something competitors don't). No fluff. Every paragraph earns its place.
+
+FACT RULES: Do not state any statistic, percentage, benchmark, price, tool count, customer name, quote or result — none can be checked, so describe effects in words. Never name a CRM vendor; say "your CRM".`
 
     const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -144,12 +183,21 @@ SXO rules: BLUF (bottom line up front), Table Trap (include a comparison table),
     if (!match) return NextResponse.json({ error: 'Parse failed' }, { status: 422 })
 
     const post = parseLooseJson(match[0])
-    const slug = (post.title || topic.topic).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80)
+    const slug = slugify(post.title || topic.topic)
+
+    // Checked before the featured image is generated and stored, so a clash
+    // does not leave an orphan image. The slug column is unique; the insert
+    // would be refused anyway.
+    if (existingSlugs.has(slug)) {
+      console.error(`[Blog Cron] Slug "${slug}" already exists — not publishing topic "${topicKey}"`)
+      return NextResponse.json({ error: `Slug already exists: ${slug}`, topicKey }, { status: 409 })
+    }
 
     const wordCount = String(post.content || '').split(/\s+/).filter(Boolean).length
 
     // Generate + store a featured image (best-effort; null is fine).
-    const image = await generateAndStoreFeaturedImage(slug, post.title, topic.category)
+    const banner = await writeBannerCopy(post.title, post.excerpt)
+    const image = await generateAndStoreFeaturedImage(slug, post.title, topic.category, banner.scene)
 
     const { error: insertError } = await admin.from('blog_posts').insert({
       slug,
@@ -161,24 +209,29 @@ SXO rules: BLUF (bottom line up front), Table Trap (include a comparison table),
       category: topic.category,
       tags: post.keywords,
       image,
+      banner_headline: banner.headline,
       author: 'RocketOpp',
       author_title: 'AI Content Engine',
       word_count: wordCount,
       status: 'published',
       source: 'groq-cron',
+      topic_key: topicKey,
       published_at: new Date().toISOString(),
     })
 
     if (insertError) {
-      console.error('[Blog Cron] Insert error:', insertError.message)
-      return NextResponse.json({ error: insertError.message }, { status: 500 })
+      // 23505 = a post already holds this topic_key (or this slug): an
+      // overlapping run got there first. Refused by the database, by design.
+      const conflict = insertError.code === '23505'
+      console.error('[Blog Cron] Insert error:', insertError.code, insertError.message)
+      return NextResponse.json({ error: insertError.message, topicKey }, { status: conflict ? 409 : 500 })
     }
 
     console.log(`[Blog Cron] Published: "${post.title}" → /blog/${topic.category}/${slug}`)
 
     return NextResponse.json({
       success: true,
-      post: { slug, title: post.title, category: topic.category },
+      post: { slug, title: post.title, category: topic.category, topicKey },
       remaining: unused.length - 1,
     })
   } catch (error) {

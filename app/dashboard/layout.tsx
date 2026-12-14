@@ -82,15 +82,19 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
       // Check admin status + provisioning
       supabase
         .from('profiles')
-        .select('is_admin, crm_location_id, stripe_customer_id')
+        .select('is_admin, crm_location_id, stripe_customer_id, provisioned_at')
         .eq('id', u.id)
         .single()
         .then(({ data }) => {
           if (data?.is_admin) setIsAdmin(true)
 
           // Auto-provision ONLY if crm_location_id is missing (not stripe)
-          // Never overwrite an existing crm_location_id
-          if (!data?.crm_location_id) {
+          // Never overwrite an existing crm_location_id.
+          // ONCE: not when provisioned_at is set. A free account never gets a
+          // location (lib/provision/crm-account-gate.ts), so "no location" alone
+          // re-ran /api/provision on every /dashboard load — and its seed steps
+          // reset the onboarding K1 row and the tier (review 2026-12-12).
+          if (!data?.crm_location_id && !data?.provisioned_at) {
             // Optional override from URL: ?subaccount_name=Full-Test-1
             // Persists in sessionStorage so it survives the OAuth redirect bounce
             let subaccountName = searchParams.get('subaccount_name') || ''

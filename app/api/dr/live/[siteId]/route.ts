@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { drAdmin } from '@/lib/dr/admin'
 
 export const runtime = 'nodejs'
@@ -8,6 +9,9 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ siteId: string }> },
 ) {
+  // Admin dashboard data only (2026-12-13).
+  const gate = await verifyAdmin()
+  if (!gate.ok) return NextResponse.json({ ok: false, error: 'Not found.' }, { status: 404 })
   const { siteId } = await params
   if (!siteId) {
     return NextResponse.json({ ok: false, error: 'siteId required' }, { status: 400 })

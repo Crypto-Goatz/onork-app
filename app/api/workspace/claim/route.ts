@@ -68,6 +68,21 @@ export async function POST(_req: NextRequest) {
 
   const result = await provisionSubLocation(user.id)
 
+  // Refused, not failed: this plan does not include a CRM account (or the
+  // account is synthetic). Undo the in-progress stamp so /welcome does not spin
+  // and the repair cron does not keep picking this profile up.
+  if (result.skipped) {
+    try {
+      await sb.from('profiles').update({ provisioning_started_at: null, provisioning_error: null }).eq('id', user.id)
+    } catch (err) {
+      console.error('[workspace/claim] failed to clear provisioning_started_at:', err)
+    }
+    return NextResponse.json(
+      { ok: false, status: 'not_included', error: result.errors[0] || 'No CRM account is included with this plan.' },
+      { status: 403 },
+    )
+  }
+
   if (!result.success) {
     const errMsg = result.errors.join('; ').slice(0, 1000) || 'unknown failure'
     try {

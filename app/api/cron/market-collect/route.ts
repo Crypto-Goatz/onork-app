@@ -4,6 +4,8 @@
  * HackerNews Who is Hiring, and stub sources, into market_listings.
  */
 
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { collectAll } from '@/lib/market-intel/collectors'
 
@@ -19,6 +21,8 @@ function isAuthed(req: NextRequest): boolean {
 }
 
 export async function GET(req: NextRequest) {
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  if (!isCronRequest(req) && !(await verifyAdmin()).ok) return cronUnauthorized()
   if (!isAuthed(req)) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 })
   }

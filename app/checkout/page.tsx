@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Check, Lock, ShieldCheck, Sparkles, CreditCard, Building2, Mail, Loader2, RefreshCw } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { TIERS, PAID_SLUGS, TRIAL_DAYS, periodCents, isPaidSlug, type BillingInterval, type TierSlug } from '@/lib/pricing'
+import { TIERS, PAID_SLUGS, TRIAL_DAYS, periodCents, isPaidSlug, soldInterval, yearlyOnSale, type BillingInterval, type TierSlug } from '@/lib/pricing'
 
 const money = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0 })}`
 
@@ -31,7 +31,9 @@ export default function CheckoutPage() {
   }, [])
 
   const tier = useMemo(() => TIERS.find((t) => t.slug === plan)!, [plan])
-  const cents = periodCents(plan, interval) ?? 0
+  // Pro has no yearly price on sale (lib/pricing.ts yearlyOnSale): asking for yearly Pro shows and sells monthly Pro.
+  const billed = soldInterval(plan, interval)
+  const cents = periodCents(plan, billed) ?? 0
   const firstCharge = useMemo(() => {
     const d = new Date(Date.now() + TRIAL_DAYS * 86_400_000)
     return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
@@ -77,7 +79,7 @@ export default function CheckoutPage() {
             {(['month', 'year'] as BillingInterval[]).map((i) => (
               <button key={i} type="button" role="radio" aria-checked={interval === i} onClick={() => flip(i)}
                 className={`rounded-full px-4 py-2 text-sm font-semibold transition ${interval === i ? 'bg-[#6EE05A] text-[#0d1117]' : 'text-white/70 hover:text-white'}`}>
-                {i === 'month' ? 'Monthly' : 'Yearly · 2 months free'}
+                {i === 'month' ? 'Monthly' : 'Yearly · 2 months free (Agency, Enterprise)'}
               </button>
             ))}
           </div>
@@ -85,14 +87,14 @@ export default function CheckoutPage() {
           <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Plan">
             {PAID_SLUGS.map((slug) => {
               const t = TIERS.find((x) => x.slug === slug)!
-              const c = periodCents(slug, interval) ?? 0
+              const iv = soldInterval(slug, interval); const c = periodCents(slug, iv) ?? 0
               const on = plan === slug
               return (
                 <button key={slug} type="button" role="radio" aria-checked={on} onClick={() => choose(slug)}
                   className={`relative rounded-2xl border p-5 text-left transition ${on ? 'border-[#6EE05A] bg-[#6EE05A]/[0.06] shadow-[0_0_0_3px_rgba(110,224,90,0.15)]' : 'border-white/10 bg-white/[0.02] hover:border-white/25'}`}>
                   {t.highlight && <span className="absolute right-4 top-4 rounded-full bg-[#6EE05A]/15 px-2 py-0.5 text-xs font-semibold text-[#6EE05A]">Most popular</span>}
                   <div className="text-lg font-bold">{t.name}</div>
-                  <div className="mt-1 text-2xl font-black">{money(c)}<span className="text-sm font-medium text-white/50"> / {interval === 'year' ? 'year' : 'month'}</span></div>
+                  <div className="mt-1 text-2xl font-black">{money(c)}<span className="text-sm font-medium text-white/50"> / {iv === 'year' ? 'year' : 'month'}</span></div>{interval === 'year' && !yearlyOnSale(slug) && <div className="text-xs text-white/50">Monthly only</div>}
                   <p className="mt-2 text-sm text-white/60">{t.tagline}</p>
                 </button>
               )
@@ -112,10 +114,10 @@ export default function CheckoutPage() {
             <h2 className="text-lg font-bold">Order summary</h2>
             <dl className="mt-4 space-y-3 text-sm">
               <div className="flex justify-between gap-4"><dt className="text-white/60">Plan</dt><dd className="font-semibold">0nCore {tier.name}</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-white/60">Billing</dt><dd>{interval === 'year' ? 'Yearly' : 'Monthly'}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-white/60">Billing</dt><dd>{billed === 'year' ? 'Yearly' : 'Monthly'}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-white/60">Free trial</dt><dd>{TRIAL_DAYS} days</dd></div>
               <div className="flex justify-between gap-4 border-t border-white/10 pt-3"><dt className="font-semibold">Due today</dt><dd className="text-xl font-black text-[#6EE05A]">$0</dd></div>
-              <div className="flex justify-between gap-4"><dt className="text-white/60">Then</dt><dd className="text-right">{money(cents)} / {interval === 'year' ? 'year' : 'month'}<br /><span className="text-white/50">from {firstCharge}</span></dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-white/60">Then</dt><dd className="text-right">{money(cents)} / {billed === 'year' ? 'year' : 'month'}<br /><span className="text-white/50">from {firstCharge}</span></dd></div>
             </dl>
 
             <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-3 text-sm">
@@ -124,7 +126,7 @@ export default function CheckoutPage() {
               {email === null && <span className="text-white/70">You&apos;ll sign in or create your free 0nCore account first, then come right back here.</span>}
             </div>
 
-            <a href={`/api/billing/saas-start?plan=${plan}&interval=${interval}`} onClick={() => setGoing(true)}
+            <a href={`/api/billing/saas-start?plan=${plan}&interval=${billed}`} onClick={() => setGoing(true)}
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#6EE05A] px-4 py-3 text-center font-bold text-[#0d1117] transition hover:brightness-110">
               {going ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CreditCard className="h-4 w-4" aria-hidden />}
               {email === null ? 'Sign in and continue' : 'Start my free trial'}

@@ -16,6 +16,8 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getAuthForLocation } from '@/lib/crm'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { resolveUserLocation, noCrmConnectedResponse } from '@/lib/crm/user-location'
 
 const CRM_BASE = 'https://services.leadconnectorhq.com'
 const CRM_VERSION = '2021-07-28'
@@ -29,16 +31,28 @@ export async function POST(req: Request) {
   const course = body?.course
   if (!course) return NextResponse.json({ error: 'Course data required' }, { status: 400 })
 
-  // Explicit client wins, then the user's active client, then the configured
-  // default. Passing it explicitly is what lets one agency publish to any of
-  // their clients rather than only the one in an env var.
-  const locationId =
+  // Explicit client wins, then the user's active client, then their own
+  // location. Passing it explicitly is what lets one agency publish to any of
+  // their clients rather than only the one on their profile.
+  //
+  // 2026-12-12: an explicit id and user_metadata.active_location_id (which the
+  // browser can write directly) are honoured only for a location this person
+  // owns, and the last resort is no longer the house account's env id — that
+  // published a no-CRM sign-up's course into the company's own CRM.
+  const asked =
     (typeof body?.locationId === 'string' && body.locationId.trim()) ||
-    user.user_metadata?.active_location_id ||
-    process.env.CRM_LOCATION_ID
-
-  if (!locationId) {
-    return NextResponse.json({ error: 'Tell me which client to publish this to.' }, { status: 400 })
+    (typeof user.user_metadata?.active_location_id === 'string' && user.user_metadata.active_location_id.trim()) ||
+    ''
+  let locationId = ''
+  if (asked) {
+    if (!(await canUseLocation(user.id, asked))) {
+      return NextResponse.json({ error: 'That CRM account is not connected to your 0nCore account.' }, { status: 403 })
+    }
+    locationId = asked
+  } else {
+    const loc = await resolveUserLocation({ supabase, userId: user.id })
+    if ('error' in loc) return noCrmConnectedResponse()
+    locationId = loc.locationId
   }
 
   const auth = await getAuthForLocation(locationId)

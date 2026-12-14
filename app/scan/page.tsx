@@ -1,6 +1,11 @@
+import type { Metadata } from 'next'
 import { getScanStats, LEAD_VALUE, ROCKETOPP_LOCATION } from '@/lib/scan/stats'
+import { verifyAdmin } from '@/lib/admin-gate'
 
 export const dynamic = 'force-dynamic'
+
+// The house board lists real leads, so it is for our own admins only and never indexed.
+export const metadata: Metadata = { title: 'Website-buyer scan', robots: { index: false, follow: false } }
 
 /**
  * The daily website-buyer scan, as a board you can put on a wall.
@@ -78,6 +83,24 @@ const PHASES = [
 const money = (n: number) => '$' + n.toLocaleString('en-US')
 
 export default async function ScanBoard() {
+  // Admins only (2026-12-13): the board reads the house account's leads, names and emails included.
+  // The JSON route was closed on 12-12; this page read the same data on the server for anyone.
+  const gate = await verifyAdmin()
+  if (!gate.ok) {
+    return (
+      <div className="min-h-screen bg-[#F6F6F7] px-5 py-16 text-[#414A43]">
+        <div className="mx-auto max-w-md rounded-2xl bg-white p-6 text-center">
+          <h1 className="text-[20px] font-bold text-[#181D19]">Admins only</h1>
+          <p className="mt-2 text-[13.5px] leading-relaxed">
+            This board shows the house account&apos;s leads. Sign in with an admin account to see it.
+          </p>
+          <a href="/login?next=/scan" className="mt-4 inline-block rounded-full bg-[#181D19] px-5 py-2 text-[13px] font-semibold text-white">
+            Sign in
+          </a>
+        </div>
+      </div>
+    )
+  }
   const stats = await getScanStats(ROCKETOPP_LOCATION).catch(() => null)
   const peak = Math.max(1, ...(stats?.byDay ?? []).map((d) => d.count))
 

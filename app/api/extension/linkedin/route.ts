@@ -1,28 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-
-const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY
+import { requestUser } from '@/lib/auth/request-user'
+import { limitByUser } from '@/lib/security/guards'
+import { askOn3, jsonOf } from '@/lib/ai/on3'
 
 /**
  * POST /api/extension/linkedin
- * LinkedIn Snip & Reply — uses Anthropic with web_search to read LinkedIn posts
- * This is the ONE exception to "Groq only" — Groq cannot do web search.
+ * LinkedIn Snip & Reply. (2026-12-14) No paid house key: the post is read here (pasted text, or the page when LinkedIn
+ * serves it without a login) and the reply is written by 0n3 AI for this person (lib/ai/on3.ts: their own AIs, then the
+ * free 0n3 conversation agent).
  */
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
-  const user = (await supabase.auth.getSession()).data.session?.user ?? null
-
-  // Allow bearer token from extension
-  if (!user) {
-    const auth = req.headers.get('authorization')
-    if (!auth?.startsWith('Bearer ')) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-  }
-
-  if (!ANTHROPIC_KEY) {
-    return NextResponse.json({ error: 'Anthropic API not configured' }, { status: 500 })
-  }
+  // A verified caller only (any Bearer value was accepted until 2026-12-13).
+  const caller = await requestUser(req)
+  if (!caller) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const limited = await limitByUser(caller.id, 'extension/linkedin', 60, 86400)
+  if (limited) return limited
 
   const { url, mode = 'comment', persona = '' } = await req.json()
 
@@ -63,12 +55,26 @@ Your writing rules:
 
 Return ONLY valid JSON. No markdown. No preamble. No explanation.`
 
-  const userPrompt = `Use web_search to fetch and read the LinkedIn post at this URL:
-${url}
+  // The post itself: pasted text as it is, or the public page's text when LinkedIn serves one.
+  const given = String(url).trim()
+  let post = given
+  if (/^https?:\/\//i.test(given)) {
+    try {
+      const page = await fetch(given, { headers: { 'User-Agent': 'Mozilla/5.0 (0nCore)' }, signal: AbortSignal.timeout(12000) })
+      const html = page.ok ? await page.text() : ''
+      const meta = (n: string) => html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${n}["'][^>]+content=["']([^"']+)`, 'i'))?.[1] || ''
+      post = [meta('og:title'), meta('og:description'), meta('description')].filter(Boolean).join('\n').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"')
+    } catch { post = '' }
+    if (!post.trim()) return NextResponse.json({ error: 'LinkedIn did not show this post without a login. Select the post text, then use Snip & Reply on the selection.' }, { status: 422 })
+  }
 
-After reading the post content:
-1. Identify: the author's name, their core argument or pain point
-2. Generate a response in this mode: ${(mode || 'comment').toUpperCase()}
+  const request = `Here is a LinkedIn post:
+"""
+${post.slice(0, 6000)}
+"""
+
+1. Identify the author's name (if shown) and their core argument or pain point.
+2. Write a response in this mode: ${(mode || 'comment').toUpperCase()}
 
 Mode instructions:
 ${modeInstructions[mode] || modeInstructions.comment}
@@ -77,57 +83,16 @@ ${persona ? `My consulting persona (use to inform positioning — do NOT pitch i
 
 Return ONLY this JSON:
 {
-  "author": "author name extracted from the post",
+  "author": "author name from the post, or empty",
   "hook": "one sentence summary of their core point",
   "response": "the exact LinkedIn text ready to copy-paste"
 }`
 
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': ANTHROPIC_KEY,
-        'anthropic-version': '2023-06-01',
-        'anthropic-beta': 'web-search-2025-03-05',
-      },
-      body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 1000,
-        system: systemPrompt,
-        tools: [{ type: 'web_search_20250305', name: 'web_search' }],
-        messages: [{ role: 'user', content: userPrompt }],
-      }),
-    })
-
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}))
-      return NextResponse.json(
-        { error: errData.error?.message || `Anthropic error: ${res.status}` },
-        { status: 502 }
-      )
-    }
-
-    const data = await res.json()
-
-    // Get the last text block (appears after web_search tool use blocks)
-    const textBlock = [...(data.content || [])].reverse().find((b: any) => b.type === 'text')
-    if (!textBlock?.text) {
-      return NextResponse.json({ error: 'Could not read the post — LinkedIn may require login' }, { status: 422 })
-    }
-
-    // Parse JSON from response
-    try {
-      const clean = textBlock.text
-        .replace(/^```json\s*/i, '')
-        .replace(/^```\s*/i, '')
-        .replace(/```\s*$/i, '')
-        .trim()
-      const parsed = JSON.parse(clean)
-      return NextResponse.json(parsed)
-    } catch {
-      return NextResponse.json({ author: '', hook: '', response: textBlock.text })
-    }
+    const a = await askOn3({ email: caller.email, userId: caller.userId, request, rules: systemPrompt, format: 'json', kind: 'write' })
+    if (!a.ok) return NextResponse.json({ error: a.error }, { status: 502 })
+    const parsed = jsonOf<{ author?: string; hook?: string; response?: string }>(a.text)
+    return NextResponse.json(parsed?.response ? parsed : { author: '', hook: '', response: a.text })
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 502 })
   }

@@ -19,6 +19,7 @@ import ClaimWorkspaceBanner from '@/components/welcome/ClaimWorkspaceBanner'
 import WorkspaceProvisioningStatus from '@/components/welcome/WorkspaceProvisioningStatus'
 import { FAMILY_LOCATIONS, findFamilyMatch } from '@/lib/family-locations'
 import { getTierCapabilities } from '@/lib/permissions'
+import { crmAccountIncluded } from '@/lib/provision/crm-account-gate'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -35,22 +36,25 @@ interface ProfileRow {
   email: string | null
   full_name: string | null
   plan: string | null
+  plan_status: string | null
   crm_location_id: string | null
   is_admin: boolean | null
   provisioning_started_at: string | null
   provisioning_error: string | null
 }
 
+// The one ladder (2026-12-12): Free < Pro < Agency < Enterprise, the order lib/pricing.ts tierRank uses. Older plan names
+// keep the rank they had (Starter and Supporter 1, Builder 2, Business 3, Penthouse 4), so nobody loses a card.
 const PLAN_RANK: Record<string, number> = {
   free: 0,
   supporter: 1,
   starter: 1,
   builder: 2,
   pro: 2,
-  enterprise: 3,
+  agency: 3,
   business: 3,
+  enterprise: 4,
   penthouse: 4,
-  agency: 4,
 }
 
 function rank(plan: string | null | undefined): number {
@@ -73,7 +77,7 @@ export default async function WelcomePage() {
   // created it on signup, but we defend against missing rows here)
   let { data: profile } = await sb
     .from('profiles')
-    .select('id, email, full_name, plan, crm_location_id, is_admin, provisioning_started_at, provisioning_error')
+    .select('id, email, full_name, plan, plan_status, crm_location_id, is_admin, provisioning_started_at, provisioning_error')
     .eq('id', user.id)
     .maybeSingle<ProfileRow>()
 
@@ -86,7 +90,7 @@ export default async function WelcomePage() {
         full_name: (user.user_metadata?.full_name as string) ?? null,
         plan: 'free',
       })
-      .select('id, email, full_name, plan, crm_location_id, is_admin, provisioning_started_at, provisioning_error')
+      .select('id, email, full_name, plan, plan_status, crm_location_id, is_admin, provisioning_started_at, provisioning_error')
       .single<ProfileRow>()
     profile = created ?? null
   }
@@ -116,11 +120,16 @@ export default async function WelcomePage() {
   //   - No location, provisioning started → live polling status component
   //   - No location, provisioning never started → legacy manual claim banner
   //     (covers users who signed up before the auto-provision change)
+  //   - Plan without its own CRM account (free app, paid CRM — owner ruling
+  //     2026-12-12) → neither: nothing is being made for them, and the claim
+  //     card promises a CRM workspace. WelcomePanel's "Connect it" line is
+  //     their next step.
   const provisioningStartedAt = profile?.provisioning_started_at ?? null
+  const crmAccount = crmAccountIncluded(profile)
   const showProvisioningStatus =
-    !profileLocationId && !familyLocation && !!provisioningStartedAt
+    crmAccount.included && !profileLocationId && !familyLocation && !!provisioningStartedAt
   const showClaim =
-    !profileLocationId && !familyLocation && !provisioningStartedAt
+    crmAccount.included && !profileLocationId && !familyLocation && !provisioningStartedAt
 
   return (
     <>
@@ -205,8 +214,8 @@ export default async function WelcomePage() {
           description: 'Conversational course generation that publishes itself.',
           href: '/dashboard/courses',
           access: access(1),
-          tag: 'Starter',
-          required_plan: 'Starter ($29/mo)',
+          tag: 'Pro',
+          required_plan: 'Pro ($97/mo)',
           icon: 'GraduationCap',
         },
         {
@@ -216,8 +225,8 @@ export default async function WelcomePage() {
           description: '63 checks across the 4 HIPAA pillars, with branded PDF reports.',
           href: '/dashboard/hipaa',
           access: access(2),
-          tag: 'Builder',
-          required_plan: 'Builder ($79/mo)',
+          tag: 'Pro',
+          required_plan: 'Pro ($97/mo)',
           icon: 'Shield',
         },
         {
@@ -227,8 +236,8 @@ export default async function WelcomePage() {
           description: 'Deploy a voice agent that books, qualifies, and summarizes.',
           href: '/dashboard/voice',
           access: access(3),
-          tag: 'Enterprise',
-          required_plan: 'Enterprise ($299/mo)',
+          tag: 'Agency',
+          required_plan: 'Agency ($297/mo)',
           icon: 'Mic',
         },
       ]}

@@ -15,6 +15,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { flowBelongsToWorkflow, usableWorkflowLocation } from '@/lib/automations/workflow-scope'
 
 function getAdmin() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
@@ -80,7 +81,12 @@ export async function POST(
   }))
 
   // 5. Execute the workflow
-  const locationId = workflow.location_id || process.env.CRM_LOCATION_ID || ''
+  // The workflow's own location only. The house env default here labelled
+  // other accounts' executions as the house location's (execution itself
+  // resolves the owner's location in /api/automations/execute).
+  // The row's location_id is editable by its owner, so it is used only when
+  // the owner may use that location (2026-12-13).
+  const locationId = (await usableWorkflowLocation(workflow)) || ''
   const startTime = Date.now()
   const results: any[] = []
 
@@ -184,7 +190,10 @@ export async function POST(
 
   // 7. Enroll contact into 0nFlow companion if one exists (time-delayed branch)
   let flowEnrollment: { ok: boolean; enrollmentId?: string; error?: string } | null = null
-  if (workflow.flow_slug) {
+  if (workflow.flow_slug && !(await flowBelongsToWorkflow(workflow))) {
+    // A slug typed into the row that names someone else's flow (2026-12-13).
+    flowEnrollment = { ok: false, error: 'flow is not this automation\'s' }
+  } else if (workflow.flow_slug) {
     const flowApiBase = process.env.FLOW_API_BASE || 'https://www.0nmcp.com'
     // Canonical name agreed with the 0nFlow engine team: ONMCP_FLOW_API_TOKEN.
     const flowApiKey =
@@ -230,8 +239,10 @@ export async function POST(
     succeeded,
     failed,
     duration: totalDuration,
-    results,
-    flow: flowEnrollment,
+    // Step outputs (CRM records, AI text) stay server-side: whoever can reach
+    // this URL is not necessarily the automation's owner (2026-12-13).
+    results: results.map((r: { status?: unknown; step?: unknown; tool?: unknown }) => ({ step: r.step, tool: r.tool, status: r.status })),
+    flow: flowEnrollment ? { enrolled: true } : null,
   })
 }
 

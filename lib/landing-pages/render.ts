@@ -21,7 +21,8 @@ export function renderThemeToHTML({ theme, content, domain }: RenderInput): stri
   const meta = (sections.hero || sections.hero_split || sections.hero_centered || sections.hero_minimal || {}) as Record<string, string>
   const title = meta.headline || theme.name
   const description = meta.subheadline || theme.description
-  const url = domain ? `https://${domain}` : ''
+  // A bare hostname only; anything else is dropped rather than escaped (2026-12-13).
+  const url = domain && /^[a-z0-9.-]{1,253}$/i.test(domain) ? `https://${domain}` : ''
 
   const cssVars = Object.entries(theme.tokens).map(([k, v]) => `  --${k}: ${v};`).join('\n')
   const fontFamily = theme.fonts?.heading || 'Inter'
@@ -45,14 +46,14 @@ export function renderThemeToHTML({ theme, content, domain }: RenderInput): stri
     if (!data) return ''
     usedKeys.add(key)
     const renderer = (RENDERERS[name] || RENDERERS[key] || RENDERERS[name.split('_')[0]] || RENDERERS.unknown)
-    return `<!-- section: ${name} -->\n${renderer(data as Record<string, unknown>, theme)}`
+    return `<!-- section: ${commentSafe(name)} -->\n${renderer(data as Record<string, unknown>, theme)}`
   }).filter(Boolean).join('\n')
 
   const extraHtml = Object.keys(sections)
     .filter(k => !usedKeys.has(k))
     .map(k => {
       const renderer = (RENDERERS[k] || RENDERERS[k.split('_')[0]] || RENDERERS.unknown)
-      return `<!-- section: ${k} (extra) -->\n${renderer(sections[k] as Record<string, unknown>, theme)}`
+      return `<!-- section: ${commentSafe(k)} (extra) -->\n${renderer(sections[k] as Record<string, unknown>, theme)}`
     }).filter(Boolean).join('\n')
 
   const renderedSections = blueprintHtml + (extraHtml ? '\n' + extraHtml : '')
@@ -91,6 +92,18 @@ ${renderedSections}
 </html>`
 }
 
+/** Section names go into an HTML comment: letters, digits, _ and - only. */
+function commentSafe(s: string): string {
+  return String(s).replace(/[^a-z0-9_-]/gi, '')
+}
+
+/** Link targets: web, mail, phone, in-page and same-site paths only — never javascript: or data:. */
+function safeHref(href: unknown): string {
+  const h = String(href ?? '').trim()
+  if (/^(https?:|mailto:|tel:)/i.test(h) || h.startsWith('#') || (h.startsWith('/') && !h.startsWith('//'))) return h
+  return '#'
+}
+
 function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]!))
 }
@@ -98,7 +111,7 @@ function esc(s: unknown): string {
 function btn(cta: { label?: string; href?: string } | undefined, primary = true): string {
   if (!cta?.label) return ''
   const cls = primary ? 'btn-primary' : 'btn-secondary'
-  return `<a href="${esc(cta.href || '#')}" class="${cls} inline-flex items-center px-6 py-3 font-semibold transition hover:opacity-90">${esc(cta.label)}</a>`
+  return `<a href="${esc(safeHref(cta.href))}" class="${cls} inline-flex items-center px-6 py-3 font-semibold transition hover:opacity-90">${esc(cta.label)}</a>`
 }
 
 type Renderer = (d: Record<string, unknown>, theme: ThemeFull) => string
@@ -311,7 +324,7 @@ const RENDERERS: Record<string, Renderer> = {
       <div>
         <h4 class="font-semibold mb-3">${esc(c.heading || '')}</h4>
         <ul class="space-y-2 muted text-sm">
-          ${(c.links || []).map(l => `<li><a href="${esc(l.href || '#')}" class="hover:underline">${esc(l.label || '')}</a></li>`).join('')}
+          ${(c.links || []).map(l => `<li><a href="${esc(safeHref(l.href))}" class="hover:underline">${esc(l.label || '')}</a></li>`).join('')}
         </ul>
       </div>`).join('')}
   </div>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { listWorkflows, runWorkflow } from '@/lib/0nmcp-client'
 
 export async function GET() {
@@ -19,10 +20,11 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient()
-  const user = (await supabase.auth.getSession()).data.session?.user ?? null
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // HOUSE ACCOUNT ONLY (2026-12-12): runWorkflow executes on the 0nMCP
+  // server's own (house) connections. Same gate as /api/0nmcp/mcp tools/call.
+  const gate = await verifyAdmin()
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.userId ? 'Admins only.' : 'Unauthorized' }, { status: gate.userId ? 403 : 401 })
   }
 
   try {

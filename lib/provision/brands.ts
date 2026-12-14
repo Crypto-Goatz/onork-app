@@ -17,21 +17,22 @@
  * visible. A missing KEY renders the raw `{{custom_values.booking_link}}` into a
  * customer's inbox. Every key below ships even when we have nothing to put in it.
  *
- * WHY TWO SNAPSHOT IDS. The account carries two snapshots with the IDENTICAL name
- * "0nMCP Sub-Location - CORE ACCOUNT" (`WHGzGLK0RKBFVAM439au` and
- * `EMpZfNjnGJStlBpYAHq6`) and the platform exposes no snapshot-detail endpoint —
- * `GET /snapshots/:id` returns `{}` — so they cannot be told apart by API.
- * Mike's ruling 2026-08-25: the marketplace keeps the one it already uses, CRO9
- * takes the other. Both are env-overridable so correcting a wrong guess is a
- * setting change, not a deploy. **They still need renaming in the dashboard;
- * until then the only thing distinguishing them is this file.**
+ * NO DEFAULT SNAPSHOT (2026-12-12). Each preset reads its snapshot id from one
+ * setting only (CRM_MASTER_SNAPSHOT_ID for 0nCore, CRO9_SNAPSHOT_ID for CRO9).
+ * There is no hardcoded fallback id: unset means `snapshotId` is '' and the
+ * account is created with no snapshot. Neither old default was a clean client
+ * template. Attaching one later is a setting change, not a code change (the
+ * host applies it on the next deploy). Same rule as lib/provision.ts.
  */
 
 export type BrandPreset = {
   key: string
   /** Human name, prefixed onto the created location. */
   label: string
-  /** Applied at creation — the only moment a snapshot can be attached. */
+  /**
+   * Applied at creation — the only moment a snapshot can be attached.
+   * '' means no snapshot: send no `snapshotId` at all, never a fallback id.
+   */
   snapshotId: string
   /**
    * Seeded on every provisioned location. Values may be empty; keys may not.
@@ -55,7 +56,7 @@ export type BrandPreset = {
 export const CRO9_BRAND: BrandPreset = {
   key: 'cro9',
   label: 'CRO9',
-  snapshotId: process.env.CRO9_SNAPSHOT_ID || 'EMpZfNjnGJStlBpYAHq6',
+  snapshotId: (process.env.CRO9_SNAPSHOT_ID || '').trim(),
   branding: {
     productName: 'CRO9',
     primaryColor: '#22d3ee',
@@ -91,14 +92,14 @@ export const CRO9_BRAND: BrandPreset = {
 }
 
 /**
- * 0nCore / marketplace — keeps the snapshot it already provisions with. Changing
- * which snapshot this uses would silently re-shape every future marketplace
- * install, so it stays pinned to the existing env var and its existing default.
+ * 0nCore / marketplace — uses whatever CRM_MASTER_SNAPSHOT_ID names, the same
+ * setting lib/provision.ts reads, and NO snapshot when it is unset (see the
+ * header).
  */
 export const ONCORE_BRAND: BrandPreset = {
   key: 'oncore',
   label: '0nCore',
-  snapshotId: process.env.CRM_MASTER_SNAPSHOT_ID || 'WHGzGLK0RKBFVAM439au',
+  snapshotId: (process.env.CRM_MASTER_SNAPSHOT_ID || '').trim(),
   branding: {
     productName: '0nCore',
     primaryColor: '#6EE05A',

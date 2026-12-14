@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { CATALOGUE, configuratorBrief, planFromProposal, pricePlan } from '@/lib/saas/configure'
+import { requestUser } from '@/lib/auth/request-user'
+import { limitByUser } from '@/lib/security/guards'
 
 /**
  * Propose a SaaS plan from a description of the business.
@@ -24,6 +26,13 @@ const MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b'
 const MAX_DESCRIPTION = 1500
 
 export async function POST(req: Request) {
+  // Signed-in callers only, with a daily cap (2026-12-13).
+  const caller = await requestUser(req)
+  if (!caller) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
+  {
+    const limited = await limitByUser(caller.id, 'saas/configure', 60, 86400)
+    if (limited) return limited
+  }
   let body: any
   try {
     body = await req.json()

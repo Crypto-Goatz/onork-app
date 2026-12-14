@@ -5,6 +5,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { isOwner } from '@/lib/owner'
 import { getVideoStatus } from '@/lib/heygen/client'
 
 export const runtime = 'nodejs'
@@ -13,6 +14,8 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ videoId: string }> }
 ) {
+  // HeyGen spends paid credits: the owner only (2026-12-13).
+  if (!(await isOwner())) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
   const { videoId } = await params
 
   if (!videoId) {

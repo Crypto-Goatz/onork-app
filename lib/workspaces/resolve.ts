@@ -373,9 +373,29 @@ export async function resolveWorkspacesForIdentity(
   try {
     const { data: locs } = await db
       .from('user_locations')
-      .select('crm_location_id, name')
+      .select('crm_location_id, name, owner_id')
       .in('crm_location_id', locationIds)
-    for (const l of locs ?? []) if (l.crm_location_id) names.set(l.crm_location_id, l.name)
+    /**
+     * A name is believed only when the row's owner has an install of that
+     * same location (2026-12-13). This is read with the service client across
+     * ALL accounts, and until today any signed-in account could write a row
+     * naming any location id — so a stranger could relabel someone else's
+     * workspace in their picker ("publish into the wrong company"). Writes are
+     * now service-only in the DB; this check keeps a stray row from mattering.
+     */
+    const owners = [...new Set((locs ?? []).map((l) => l.owner_id).filter(Boolean))] as string[]
+    const vouched = new Set<string>()
+    if (owners.length) {
+      const { data: inst } = await db
+        .from('crm_installations')
+        .select('location_id, user_id')
+        .in('location_id', locationIds)
+        .in('user_id', owners)
+      for (const i of inst ?? []) if (i.location_id && i.user_id) vouched.add(`${i.user_id}|${i.location_id}`)
+    }
+    for (const l of locs ?? []) {
+      if (l.crm_location_id && vouched.has(`${l.owner_id}|${l.crm_location_id}`)) names.set(l.crm_location_id, l.name)
+    }
   } catch { /* a missing name is cosmetic; never a reason to hide a workspace */ }
 
   const workspaces: Workspace[] = locationIds.map((locationId) => {

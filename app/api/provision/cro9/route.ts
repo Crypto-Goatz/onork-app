@@ -6,7 +6,10 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { timingSafeEqual } from 'crypto'
 import { createClient } from '@supabase/supabase-js'
+import { verifyAdmin } from '@/lib/admin-gate'
+import { on3SnapshotId, NO_ON3_SNAPSHOT } from '@/lib/crm/on3-snapshot'
 
 const CRM_API = 'https://services.leadconnectorhq.com'
 const CRM_VERSION = '2021-07-28'
@@ -20,7 +23,27 @@ function getAgencyPIT(): string {
   return process.env.CRM_AGENCY_PIT_NEW || process.env.CRM_PIT_RAW || process.env.CRM_AGENCY_PIT || ''
 }
 
+/**
+ * WHO MAY CALL (2026-12-12). This had no check at all: any public POST created
+ * a confirmed auth user AND a billed CRM sub-location under the agency. Same
+ * door as /api/provision and /api/provision/crm-subaccount — the internal hop
+ * carrying the dispatch secret — plus a signed-in admin. No caller exists in
+ * any repo today (CRO9/PROVISIONING-PLAN.md describes the cro9.com signup as
+ * calling this; that signup was never built against it), so nothing that runs
+ * now is refused.
+ */
+async function authorizeCro9Provision(req: NextRequest): Promise<boolean> {
+  const secret = process.env.INTERNAL_DISPATCH_SECRET || ''
+  const presented = req.headers.get('x-internal-secret') || ''
+  if (secret && presented && presented.length === secret.length && timingSafeEqual(Buffer.from(presented), Buffer.from(secret))) return true
+  const gate = await verifyAdmin()
+  return gate.ok
+}
+
 export async function POST(req: NextRequest) {
+  if (!(await authorizeCro9Provision(req))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
   try {
     const { email, password, fullName, company, domain, plan } = await req.json()
 
@@ -89,6 +112,8 @@ export async function POST(req: NextRequest) {
       log.push('Provisioning CRM sub-location...')
       try {
         const companyId = process.env.CRM_COMPANY_ID || ''
+        const on3Snap = on3SnapshotId()
+        if (!on3Snap) throw new Error(NO_ON3_SNAPSHOT)
         const locRes = await fetch(`${CRM_API}/locations/`, {
           method: 'POST',
           headers: {
@@ -98,6 +123,7 @@ export async function POST(req: NextRequest) {
           },
           body: JSON.stringify({
             companyId,
+            snapshotId: on3Snap,
             name: `${companyName} — CRO9`,
             email,
             phone: '',

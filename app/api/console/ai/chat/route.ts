@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { recordAiUsage, tokensFrom } from '@/lib/billing/ai-meter'
+import { askOn3 } from '@/lib/ai/on3'
 
 // K-Layer definitions
 // K1: Brand Voice — business_name, what_we_do, brand_tone, tagline, values
@@ -189,43 +190,16 @@ When the user asks you to DO something (not just answer), describe the exact ste
   // `unattributed`) instead of inventing one.
   const startedAt = Date.now()
 
-  // Route: K-layers exist → Anthropic (full context). No K-layers → Groq (fast fallback).
-  if (hasKLayers && process.env.ANTHROPIC_API_KEY) {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': process.env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 2048,
-        system: systemPrompt,
-        messages: [...history.slice(-20), { role: 'user', content: message }],
-      }),
-    })
-
-    const data = await response.json()
-    if (data.error) {
-      return Response.json({ error: data.error.message || 'AI error' }, { status: 500 })
+  // Route (2026-12-14): K-layers exist → 0n3 AI for this person (their own AIs, then the free 0n3 conversation agent;
+  // lib/ai/on3.ts), never a paid house key. No K-layers → Groq (free tier), as before.
+  if (hasKLayers) {
+    const said = history.slice(-20).map((m: { role: string; content: string }) => `${m.role === 'user' ? 'Person' : 'You'}: ${String(m.content).slice(0, 2000)}`).join('\n')
+    const a = await askOn3({ email: user.email, userId: user.id, request: message, rules: systemPrompt, context: said ? `THE CONVERSATION SO FAR:\n${said}` : '', kind: 'chat' })
+    if (a.ok) {
+      await recordAiUsage({ surface: crewId ? 'console.chat.crew' : 'console.chat', model: a.provider, provider: a.house ? '0n3-house' : '0n3', userId: user.id, latencyMs: Date.now() - startedAt })
+      return Response.json({ reply: a.text, kLayers: activeKLayers, model: a.provider, provider: '0n3' })
     }
-
-    await recordAiUsage({
-      surface: crewId ? 'console.chat.crew' : 'console.chat',
-      model: 'claude-sonnet-4-20250514',
-      provider: 'anthropic',
-      userId: user.id,
-      latencyMs: Date.now() - startedAt,
-      ...tokensFrom(data),
-    })
-
-    return Response.json({
-      reply: data.content?.[0]?.text || '',
-      kLayers: activeKLayers,
-      model: 'claude-sonnet-4-20250514',
-      provider: 'anthropic',
-    })
+    console.warn('[console/ai/chat] 0n3 AI did not answer, using Groq:', a.error)
   }
 
   // Fallback: Groq (no K-layers or no Anthropic key)

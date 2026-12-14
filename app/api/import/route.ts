@@ -13,6 +13,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
 import { validateToken, extractToken } from '@/lib/0n-token'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { verifyLocationPit } from '@/lib/connect/pit'
 
 function getAdmin() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
@@ -88,13 +90,35 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Process CRM connection if present
+  // Process CRM connection if present.
+  //
+  // 2026-12-12: this wrote ANY location_id from the pasted file onto the
+  // caller's profile, unchecked. The profile location is what resolveUserLocation
+  // and canUseLocation treat as the person's own, so one pasted file
+  // (`{"$0n":{},"connections":[{"service":"crm","auth":{"location_id":"<house>"}}]}`)
+  // handed every patched CRM route the house account. Now the location is only
+  // written when the person already owns it, or the file carries a key that
+  // PROVES it — the same check /api/connect/location makes.
+  const locationNotes: string[] = []
   const crmConn = connections.find(c => c.service === 'crm')
   if (crmConn) {
-    const auth = crmConn.auth as Record<string, unknown>
-    const locationId = auth.location_id as string
+    const auth = (crmConn.auth || {}) as Record<string, unknown>
+    const creds = (auth.credentials || {}) as Record<string, unknown>
+    const locationId = typeof auth.location_id === 'string' ? auth.location_id.trim() : ''
     if (locationId) {
-      await admin.from('profiles').update({ crm_location_id: locationId }).eq('id', userId)
+      const keyOf = (o: Record<string, unknown>) =>
+        [o.pit, o.api_key, o.access_token, o.token, o.private_integration_token]
+          .find((v): v is string => typeof v === 'string' && v.trim().length > 0)?.trim() || ''
+      const key = keyOf(auth) || keyOf(creds)
+      let allowed = await canUseLocation(userId, locationId)
+      if (!allowed && key) allowed = (await verifyLocationPit(key, locationId)).ok
+      if (allowed) {
+        await admin.from('profiles').update({ crm_location_id: locationId }).eq('id', userId)
+      } else {
+        locationNotes.push(
+          `CRM location ${locationId} was not set as your account: include that location's own key in the file, or connect it at /connect.`,
+        )
+      }
     }
   }
 
@@ -120,5 +144,6 @@ export async function POST(req: NextRequest) {
     failed,
     results,
     mcp_config: mcp || null,
+    ...(locationNotes.length ? { warnings: locationNotes } : {}),
   })
 }

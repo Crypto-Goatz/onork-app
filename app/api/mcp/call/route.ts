@@ -1,3 +1,4 @@
+import { safeEqual } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 
 /**
@@ -42,7 +43,7 @@ function allowed(tool: string): boolean {
 export async function POST(req: NextRequest) {
   const secret = process.env.MCP_BRIDGE_TOKEN
   const given = (req.headers.get('authorization') || '').replace(/^Bearer /, '')
-  if (!secret || given !== secret) {
+  if (!secret || !safeEqual(given, secret)) {
     return NextResponse.json({ ok: false, error: 'Not authorised.' }, { status: 401 })
   }
 

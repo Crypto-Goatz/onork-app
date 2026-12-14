@@ -9,6 +9,7 @@
  * CRON_SECRET-gated. Allow-listed locations only.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { isCronRequest } from '@/lib/security/guards'
 import { getAuthForLocation } from '@/lib/crm'
 
 export const runtime = 'nodejs'
@@ -27,11 +28,8 @@ const ALLOWED = new Set([
 
 export async function GET(req: NextRequest) {
   const url = new URL(req.url)
-  const provided =
-    req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ||
-    url.searchParams.get('secret') ||
-    ''
-  if (!process.env.CRON_SECRET || provided !== process.env.CRON_SECRET) {
+  // Header only (a ?secret= lands in logs) and constant-time (2026-12-13).
+  if (!isCronRequest(req)) {
     return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 })
   }
 
@@ -55,9 +53,8 @@ export async function GET(req: NextRequest) {
 
   // Step 1: resolve auth
   const auth = await getAuthForLocation(locationId)
-  const tokenPreview = auth.token
-    ? `${auth.token.slice(0, 12)}…${auth.token.slice(-6)}`
-    : '(EMPTY)'
+  // Never echo any part of a credential (2026-12-13).
+  const tokenPreview = auth.token ? '(present)' : '(EMPTY)'
 
   if (dry) {
     return NextResponse.json({

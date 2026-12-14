@@ -59,7 +59,7 @@ function validatePit(name: string, value: string | undefined): string {
   if (!value) return ''
   if (value.startsWith('pit-')) return value
   // BROKEN — this token is encrypted/double-wrapped by Vercel
-  console.error(`[CRM] CRITICAL: ${name} is NOT a valid PIT token (starts with "${value.substring(0, 20)}..."). It must be type:plain on Vercel, not encrypted. THIS BREAKS ALL CRM CALLS.`)
+  console.error(`[CRM] CRITICAL: ${name} is NOT a valid PIT token (length ${value.length}, starts with "${value.substring(0, 4)}"). It must be type:plain on Vercel, not encrypted. THIS BREAKS ALL CRM CALLS.`)
   return '' // Return empty so we fall through to a working token
 }
 
@@ -462,7 +462,7 @@ async function authedFetch(url: string, init: RequestInit, auth: Auth): Promise<
     let errorBody = ''
     try { errorBody = await cloned.text() } catch {}
     console.error(`[CRM] ${res.status} ${init.method || 'GET'} ${url.replace(CRM_API, '')} (${durationMs}ms)`)
-    console.error(`[CRM] Auth: ${auth.source} | Token: ${auth.token.substring(0, 15)}... | Location: ${auth.locationId}`)
+    console.error(`[CRM] Auth: ${auth.source} | Token: ${auth.token ? auth.token.substring(0, 4) + '…' : '(none)'} | Location: ${auth.locationId}`)
     console.error(`[CRM] Response: ${errorBody.substring(0, 500)}`)
 
     if (res.status === 401 && auth.source === 'oauth' && auth.installId) {
@@ -490,7 +490,7 @@ async function authedFetch(url: string, init: RequestInit, auth: Auth): Promise<
         }
       }
     } else if (res.status === 401 && auth.source === 'pit') {
-      console.error(`[CRM] 401 on PIT token — token may be expired or invalid. PIT: ${auth.token.substring(0, 20)}...`)
+      console.error(`[CRM] 401 on PIT token — token may be expired or invalid. PIT prefix: ${auth.token ? auth.token.substring(0, 4) : '(none)'}`)
     }
 
     /**

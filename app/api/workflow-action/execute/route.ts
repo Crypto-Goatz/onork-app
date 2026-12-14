@@ -17,6 +17,8 @@
 //   error: error message if failed
 
 import { NextRequest, NextResponse } from 'next/server'
+import { verifyCrmRequest, describeRefusal } from '@/lib/crm/webhook-signature'
+import { headerSecretMatches } from '@/lib/security/guards'
 import { createClient } from '@supabase/supabase-js'
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
@@ -27,8 +29,18 @@ const supabase = createClient(
 )
 
 export async function POST(req: NextRequest) {
+  // CRM-signed requests only (Ed25519 over the raw body), or our own START
+  // action forwarding with the internal secret (2026-12-13).
+  const rawBytes = Buffer.from(await req.arrayBuffer())
+  if (!headerSecretMatches(req, 'x-internal-secret', 'INTERNAL_DISPATCH_SECRET')) {
+    const sig = verifyCrmRequest(req.headers, rawBytes)
+    if (!sig.ok) {
+      console.error(`[workflow-action] refused (${sig.reason}) | ${describeRefusal(req.headers, rawBytes.length)}`)
+      return NextResponse.json({ success: false, error: 'Could not verify this request came from the CRM.' }, { status: 401 })
+    }
+  }
   try {
-    const body = await req.json()
+    const body = JSON.parse(rawBytes.toString('utf8'))
 
     // GHL sends { data: { ...input fields }, extras: { locationId, contactId }, meta: {...} }
     const data = body.data || body

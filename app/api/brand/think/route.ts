@@ -4,6 +4,7 @@
 
 import { NextRequest } from 'next/server'
 import { handleThink } from '@/lib/brain/think-route'
+import { callAsCaller } from '@/lib/brain/caller'
 import { groqJSON } from '@/lib/service-packager/groq'
 
 export const runtime = 'nodejs'
@@ -18,19 +19,12 @@ interface Voice   { tone: string; personality: string[]; sample_taglines: string
 export async function POST(req: NextRequest) {
   return handleThink(req, {
     slug: SLUG,
-    async execute(decision) {
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://0ncore.com'
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (process.env.INTERNAL_DISPATCH_SECRET) headers['x-internal-secret'] = process.env.INTERNAL_DISPATCH_SECRET
-
+    async execute(decision, _body, _userId, caller) {
       const tool = decision.tool
 
       if (tool === 'extract_from_url') {
-        const r = await fetch(`${baseUrl}/api/brand/extract`, {
-          method: 'POST', headers,
-          body: JSON.stringify({ url: decision.params.url }),
-        })
-        return { output: await r.json().catch(() => ({})), success: r.ok }
+        // As the caller (their own token), never a house secret — 2026-12-13.
+        return callAsCaller(caller, '/api/brand/extract', { body: { url: decision.params.url } })
       }
 
       if (tool === 'generate_palette') {

@@ -111,7 +111,7 @@ export const VIP_CLIENTS: Record<string, VipClient> = {
     email: 'spaligonier@gmail.com',
     sources: {
       crmLocationId: 'F76MNKOMQCMruMrumtdf',
-      crmPitEnv: 'CRM_PIT_SPA_LIGONIER', // value: pit-3b3a956e-2586-4048-ada8-f92caf34240c
+      crmPitEnv: 'CRM_PIT_SPA_LIGONIER',
       drSiteId: 'spa-ligonier', // not yet provisioned
       ga4PropertyId: '', // TODO
       googleAdsCustomerId: '', // TODO

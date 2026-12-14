@@ -9,8 +9,8 @@
  * tokens never actually reached the browser — all 12 admin chunks were checked
  * in production and none contained them, because the bundler shook out what the
  * client did not use. But that is tree-shaking protecting three live agency
- * credentials, not architecture. They now live in lib/admin-pits.ts, which
- * throws if it is ever evaluated in a browser.
+ * credentials, not architecture. PIT resolution now lives in lib/admin-pits.ts
+ * (env vars only), which throws if it is ever evaluated in a browser.
  */
 
 export interface AdminLocation {

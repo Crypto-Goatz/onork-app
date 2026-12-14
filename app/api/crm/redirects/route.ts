@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { resolveUserLocation, noCrmConnectedBody } from '@/lib/crm/user-location'
 import { crmGet, crmPost, crmPut, crmDelete } from '@/lib/crm'
 
 export const dynamic = 'force-dynamic'
@@ -9,20 +10,15 @@ async function getLocationId() {
   const user = (await supabase.auth.getSession()).data.session?.user ?? null
   if (!user) return { error: 'Unauthorized', status: 401 }
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('crm_location_id')
-    .eq('id', user.id)
-    .single()
-
-  const locationId = profile?.crm_location_id || process.env.CRM_LOCATION_ID
-  if (!locationId) return { error: 'CRM not configured', status: 500 }
-  return { locationId }
+  // The person's own location; the house default only for admins (lib/crm/user-location).
+  const loc = await resolveUserLocation({ supabase, userId: user.id })
+  if ('error' in loc) return { ...noCrmConnectedBody(), status: 409 }
+  return { locationId: loc.locationId }
 }
 
 export async function GET(request: NextRequest) {
   const loc = await getLocationId()
-  if ('error' in loc) return NextResponse.json({ error: loc.error }, { status: loc.status })
+  if ('error' in loc) return NextResponse.json({ error: loc.error, ...('message' in loc ? { message: loc.message } : {}) }, { status: loc.status })
 
   try {
     const { searchParams } = new URL(request.url)
@@ -42,7 +38,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const loc = await getLocationId()
-  if ('error' in loc) return NextResponse.json({ error: loc.error }, { status: loc.status })
+  if ('error' in loc) return NextResponse.json({ error: loc.error, ...('message' in loc ? { message: loc.message } : {}) }, { status: loc.status })
 
   try {
     const body = await request.json()
@@ -73,7 +69,7 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   const loc = await getLocationId()
-  if ('error' in loc) return NextResponse.json({ error: loc.error }, { status: loc.status })
+  if ('error' in loc) return NextResponse.json({ error: loc.error, ...('message' in loc ? { message: loc.message } : {}) }, { status: loc.status })
 
   try {
     const body = await request.json()
@@ -105,7 +101,7 @@ export async function PUT(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   const loc = await getLocationId()
-  if ('error' in loc) return NextResponse.json({ error: loc.error }, { status: loc.status })
+  if ('error' in loc) return NextResponse.json({ error: loc.error, ...('message' in loc ? { message: loc.message } : {}) }, { status: loc.status })
 
   try {
     const { searchParams } = new URL(request.url)

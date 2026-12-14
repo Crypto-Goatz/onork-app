@@ -3,6 +3,7 @@ import {
   plannerCatalogue, capability, legPriceCents, assertExecutable, tokenAudienceFor,
 } from '@/lib/crm/registry'
 import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { limitByIp, limitByUser } from '@/lib/security/guards'
 import { listConnectedClients, resolveLocation, type AgencyLocation } from '@/lib/crm/locations'
 import { IMPLEMENTED } from '@/lib/burst/executor'
 import { signPlan, type SignedLeg } from '@/lib/burst/plan-token'
@@ -184,6 +185,14 @@ export async function POST(req: NextRequest) {
   // which is exactly the state the UI should show as "sign in to run this".
   const session = verifyAppJwt(bearer(req))
   const companyId = session.ok ? session.claims.companyId : null
+  // Every plan is a model call: capped per agency, and per address for a
+  // visitor with no session (2026-12-13).
+  {
+    const limited = companyId
+      ? await limitByUser(`company:${companyId}`, 'burst/plan', 500, 86400)
+      : await limitByIp(req, 'burst/plan:anon', 15, 3600)
+    if (limited) return limited
+  }
 
   /**
    * CONNECTED clients only — never the agency's whole CRM roster.

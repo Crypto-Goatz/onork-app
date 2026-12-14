@@ -34,7 +34,10 @@ export async function syncSaasPlan(userId: string, rawEmail: string): Promise<Sa
   const { error: e1 } = await db.from('location_plans').upsert({ location_id: locationId, tier, source: 'stripe', note: `CRM SaaS plan (${status})`, updated_by: `saas-sync:${email}`, updated_at: new Date().toISOString() }, { onConflict: 'location_id' })
   if (e1) return { ok: false, tier, status, locationId, applied: false, reason: `location_plans: ${e1.message}` }
   const { data: prof } = await db.from('profiles').select('crm_location_id').eq('id', userId).maybeSingle()
-  const { error: e2 } = await db.from('profiles').update({ plan: tier, tier_level: tierRank(tier), ...(prof?.crm_location_id ? {} : { crm_location_id: locationId }) }).eq('id', userId)
+  // plan_status crm_<status> marks this as a CRM plan on the profiles table 0n3 shares: 0n3's own app plans write the
+  // same plan keys with a plain status, so the prefix is what lib/provision/crm-account-gate.ts and 0n3's
+  // crmCreateAllowed read to tell a $97+ CRM plan from a $29 app plan (0n3/launch.js writes it the same way).
+  const { error: e2 } = await db.from('profiles').update({ plan: tier, plan_status: `crm_${status}`, tier_level: tierRank(tier), ...(prof?.crm_location_id ? {} : { crm_location_id: locationId }) }).eq('id', userId)
   if (e2) return { ok: false, tier, status, locationId, applied: false, reason: `profiles: ${e2.message}` }
   return { ok: true, tier, status, locationId, applied: true }
 }

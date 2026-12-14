@@ -12,6 +12,9 @@ import { getAuthContext } from '@/lib/auth-context'
 export async function GET(req: NextRequest) {
   const ctx = await getAuthContext(req)
   if (!ctx) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (ctx.refusedLocationId) {
+    return NextResponse.json({ error: 'That CRM account is not connected to your 0nCore account.' }, { status: 403 })
+  }
 
   const locationId = ctx.locationId
   if (!locationId) {

@@ -3,6 +3,11 @@ const CRM_PIT = process.env.CRM_AGENCY_API_KEY || process.env.CRM_AGENCY_PIT_NEW
 const CRM_LOCATION = process.env.CRM_LOCATION_ID || '';
 
 export async function POST(req: Request) {
+  // Public form: capped per address (2026-12-13).
+  {
+    const limited = await limitByIp(req, 'request-access', 5, 3600)
+    if (limited) return limited
+  }
   const { name, email, company, role } = await req.json();
 
   if (!email || !name) {
@@ -116,9 +121,11 @@ https://0nmcp.com`,
       }, 5 * 60 * 1000); // 5 minutes
     }
 
-    return Response.json({ success: true, contactId });
+    // Write-only from the caller's side: no house-CRM id to a public caller (2026-12-12).
+    return Response.json({ success: true });
   } catch (err: any) {
     console.error('[request-access] Error:', err.message);
     return Response.json({ success: true }); // Don't expose errors to user
   }
-}
+}import { limitByIp } from '@/lib/security/guards'
+

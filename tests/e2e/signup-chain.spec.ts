@@ -6,7 +6,8 @@ import { test, expect, request } from '@playwright/test'
  */
 
 const TEST_EMAIL = `e2e-test-${Date.now()}@cryptogoatz.com`
-const TEST_PASSWORD = 'E2eTest!Password123'
+// A fresh random password per run, so an account a run leaves behind has no known password.
+const TEST_PASSWORD = `E2e!${crypto.randomUUID()}`
 
 test.describe('@smoke signup chain', () => {
   // The homepage carries no inline email capture — the CTA is a link to

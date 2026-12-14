@@ -33,6 +33,7 @@ import {
   type Tone,
   type PackageSection,
 } from '@/lib/fiverr/limits'
+import { limitByIp, rateLimit, tooManyRequests } from '@/lib/security/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -107,6 +108,15 @@ async function callGroq(messages: Array<{ role: string; content: string }>): Pro
 }
 
 export async function POST(req: NextRequest) {
+  // The extension calls this without a sign-in, so it is capped per address
+  // and in total per day instead (2026-12-13).
+  {
+    const limited = (await limitByIp(req, 'fiverr/section-regenerate', 40, 86400)) || (await (async () => {
+      const used = await rateLimit('fiverr/section-regenerate:all', 800, 86400)
+      return used.ok ? null : tooManyRequests('Daily limit reached. Try again tomorrow.')
+    })())
+    if (limited) return limited
+  }
   let body: Body
   try {
     body = (await req.json()) as Body

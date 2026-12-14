@@ -1,17 +1,19 @@
 /**
- * 0nCore pricing tiers — single source of truth.
+ * 0nCore pricing tiers — single source of truth for 0ncore.com.
  *
- * Both the homepage pricing section and /pricing read from TIERS here, so the
- * two never drift. Stripe price IDs come from env; the four paid tiers map to:
+ * THE ONE LADDER (owner ruling 2026-12-12), the same on 0n3.app (0n3 billing.js LADDER, /api/launch/plans):
  *
- *   STRIPE_PRICE_TIER_1 → Starter    ($47/mo)
- *   STRIPE_PRICE_TIER_2 → Pro        ($97/mo)
- *   STRIPE_PRICE_TIER_3 → Agency     ($297/mo)
- *   STRIPE_PRICE_TIER_4 → Enterprise ($497/mo — flat, "everything", no sales call)
+ *   Free        $0     the 0n3 app, its AI and 0nTask, on a CRM the person already has. NO CRM account.
+ *   Pro         $97    the person's own CRM account with 0n3 in it; 2,500 actions a month
+ *   Agency      $297   10,000 actions a month, 0nTask team seats                ($2,970/yr)
+ *   Enterprise  $497   25,000 actions a month, AI-built client apps (Enterprise only) ($4,970/yr)
  *
- * The displayed price MUST equal the real Stripe unit_amount for that env var.
- * If you change a price here, create a new Stripe price at the matching amount
- * and re-point the env var — Stripe prices are immutable.
+ * The action allowances are the limits 0n3's gates enforce for each plan (0n3 billing.js LIMITS), so the numbers printed
+ * here are the ones a customer actually meets. Feature lines are 0n3's priceList(), word for word.
+ *
+ * Starter ($47) is OFF SALE (`onSale: false`): it stays in TIERS only so tierRank and existing location_plans rows keep
+ * their meaning. Nothing public lists it, links it or sells it; use PUBLIC_TIERS / PAID_SLUGS for anything a visitor sees.
+ * Pro has no yearly price on sale (yearlyOnSale): ten months of Pro would work out under $97 a month.
  */
 
 export type TierSlug = 'free' | 'starter' | 'pro' | 'agency' | 'enterprise'
@@ -26,9 +28,20 @@ export interface Tier {
   ctaLabel: string
   ctaHref: string
   highlight?: boolean
+  /** false = kept for rank and old rows only; never shown, linked or sold */
+  onSale?: boolean
+  /** actions a month included (the 0n3 gate enforces this number) */
+  actions: number
   features: string[]
   limits: { tag: string; value: string }[]
 }
+
+const CRM_LINES = ['Your own CRM account, with 0n3 already installed', 'Every CRM feature (all but Labs)']
+const SHARED = ['Any number of connected apps']
+const PAID_TAIL = [
+  'Desk Agent: your AI runs jobs on your computer and in your Chrome',
+]
+const APP_TAIL = ['Share your apps: anyone with the link can run them', 'White-label apps and pages (no 0n3 badge)', 'Sign in with 0n3 everywhere']
 
 export const TIERS: Tier[] = [
   {
@@ -36,21 +49,26 @@ export const TIERS: Tier[] = [
     name: 'Free',
     price: '$0',
     priceCents: 0,
-    cadence: 'forever',
-    tagline: 'See it work in 60 seconds. No card.',
+    cadence: '/ month', // never "forever" (lib/offer.ts): Free is the app, not a CRM
+    tagline: 'The 0n3 app, its AI and 0nTask, on a CRM you already have. No CRM account included.',
     ctaLabel: 'Start free',
     ctaHref: '/signup',
+    actions: 100,
     features: [
-      'Browse the full catalog — 1,640+ tools, 109 services',
-      'Connect 1 service',
-      '100 tool executions / month',
-      'Jaxx AI in read-only mode',
-      'Community support',
+      'The 0n3 app, its AI and 0nTask',
+      'Connect the CRM you already have',
+      '100 actions a month included',
+      '5 connected apps',
+      '3 automated jobs',
+      '1 workspace',
+      'Apps run for you only',
+      'Sign in with 0n3 everywhere',
+      'Does not include a CRM account.',
     ],
     limits: [
-      { tag: 'Executions', value: '100/mo' },
-      { tag: 'Services', value: '1' },
-      { tag: 'Automations', value: '—' },
+      { tag: 'Actions', value: '100/mo' },
+      { tag: 'CRM account', value: 'Bring your own' },
+      { tag: 'Connected apps', value: '5' },
     ],
   },
   {
@@ -59,24 +77,13 @@ export const TIERS: Tier[] = [
     price: '$47',
     priceCents: 4700,
     cadence: '/ month',
-    tagline: 'For the solo operator ready to wire it up.',
-    ctaLabel: 'Start with Starter',
-    ctaHref: '/checkout?plan=starter',
-    features: [
-      'Everything in Free, plus —',
-      'Unlimited connected services',
-      '2,000 tool executions / month',
-      '10 active automations',
-      'Visual workflow builder',
-      'Switches — save any run, replay anytime',
-      'Jaxx executes your tools (not just read-only)',
-      'Email support',
-    ],
-    limits: [
-      { tag: 'Executions', value: '2,000/mo' },
-      { tag: 'Services', value: 'Unlimited' },
-      { tag: 'Automations', value: '10' },
-    ],
+    tagline: 'No longer sold.',
+    ctaLabel: 'See plans',
+    ctaHref: '/pricing',
+    onSale: false,
+    actions: 0,
+    features: [],
+    limits: [],
   },
   {
     slug: 'pro',
@@ -84,25 +91,26 @@ export const TIERS: Tier[] = [
     price: '$97',
     priceCents: 9700,
     cadence: '/ month',
-    tagline: 'The full 0nCore stack. Everything we ship lives here.',
+    tagline: 'Your own CRM account, with 0n3 already in it.',
     ctaLabel: 'Get Pro',
     ctaHref: '/checkout?plan=pro',
     highlight: true,
+    actions: 2500,
     features: [
-      'Everything in Starter, plus —',
-      '15,000 tool executions / month',
-      'Unlimited automations',
-      'Agentic Automation Generator — outcome → plan → run',
-      'CRO9 conversion engine',
-      'Course Builder + Lead Magnet Loop (included)',
-      'CrewAI agent crews',
-      'Commerce + Stripe checkout inside Jaxx chat',
-      'Priority support',
+      ...CRM_LINES,
+      '2,500 actions a month included',
+      ...SHARED,
+      '100 automated jobs',
+      '10 workspaces',
+      '5 custom domains',
+      ...PAID_TAIL,
+      '5 developer apps (Sign in with 0n3)',
+      ...APP_TAIL,
     ],
     limits: [
-      { tag: 'Executions', value: '15,000/mo' },
-      { tag: 'Automations', value: 'Unlimited' },
-      { tag: 'AI agents', value: 'Included' },
+      { tag: 'Actions', value: '2,500/mo' },
+      { tag: 'CRM account', value: 'Included' },
+      { tag: 'Custom domains', value: '5' },
     ],
   },
   {
@@ -111,24 +119,26 @@ export const TIERS: Tier[] = [
     price: '$297',
     priceCents: 29700,
     cadence: '/ month',
-    tagline: 'Run 0nCore as your client-delivery layer.',
+    tagline: 'More room to run: 10,000 actions a month and 0nTask team seats.',
     ctaLabel: 'Go Agency',
     ctaHref: '/checkout?plan=agency',
+    actions: 10000,
     features: [
-      'Everything in Pro, plus —',
-      'Unlimited tool executions',
-      'White-label dashboard — your brand on /dashboard',
-      '10 sub-accounts with full client isolation',
-      'SaaS Factory — spin up a SaaS per client in one shot',
-      'App Factory + Website Factory',
-      'Bulk snapshot deploy across sub-accounts',
-      'Client course management + revenue share',
-      'Dedicated Slack channel + onboarding call',
+      ...CRM_LINES,
+      '10,000 actions a month included',
+      ...SHARED,
+      '250 automated jobs',
+      '15 workspaces',
+      '10 custom domains',
+      ...PAID_TAIL,
+      '0nTask Command with 3 team seats',
+      '10 developer apps (Sign in with 0n3)',
+      ...APP_TAIL,
     ],
     limits: [
-      { tag: 'Executions', value: 'Unlimited' },
-      { tag: 'Sub-accounts', value: '10' },
-      { tag: 'White-label', value: 'Included' },
+      { tag: 'Actions', value: '10,000/mo' },
+      { tag: 'CRM account', value: 'Included' },
+      { tag: '0nTask seats', value: '3' },
     ],
   },
   {
@@ -137,27 +147,35 @@ export const TIERS: Tier[] = [
     price: '$497',
     priceCents: 49700,
     cadence: '/ month',
-    tagline: 'Everything, unlimited — without the sales call.',
-    ctaLabel: 'Get everything',
+    tagline: 'The top plan: 25,000 actions a month and AI-built client apps.',
+    ctaLabel: 'Get Enterprise',
     ctaHref: '/checkout?plan=enterprise',
+    actions: 25000,
     features: [
-      'Everything in Agency, plus —',
-      'Unlimited sub-accounts',
-      'Custom MCP servers + private registry',
-      'SSO / SAML',
-      'Dedicated Supabase + Vercel option (single-tenant)',
-      'Audit log export + SOC 2 path',
-      '99.9% uptime SLA',
-      'Named CSM + monthly architecture reviews',
-      'Early access to every new capability',
+      ...CRM_LINES,
+      '25,000 actions a month included',
+      ...SHARED,
+      'Any number of automated jobs',
+      'Any number of workspaces',
+      '25 custom domains',
+      ...PAID_TAIL,
+      '0nTask Command with 3 team seats',
+      '25 developer apps (Sign in with 0n3)',
+      ...APP_TAIL,
+      // AI-BUILT CLIENT APPS ARE ENTERPRISE ONLY (Mike 2026-12-13). The check itself lives in 0n3 (client-apps.js): the CRM
+      // SaaS subscription on this plan, joined on email. lib/client-apps.ts asks it; nothing here grants it.
+      'AI-built client apps: describe an app and 0n3 builds it in your CRM (Enterprise only)',
     ],
     limits: [
-      { tag: 'Sub-accounts', value: 'Unlimited' },
-      { tag: 'SLA', value: '99.9%' },
-      { tag: 'Support', value: 'Named CSM' },
+      { tag: 'Actions', value: '25,000/mo' },
+      { tag: 'Client apps', value: 'Included' },
+      { tag: '0nTask seats', value: '3' },
     ],
   },
 ]
+
+/** What a visitor sees: the ladder, in order, without anything off sale. */
+export const PUBLIC_TIERS: Tier[] = TIERS.filter((t) => t.onSale !== false)
 
 export const TIER_TO_PRICE_ENV: Record<TierSlug, string | null> = {
   free: null,
@@ -214,7 +232,8 @@ export function isTierSlug(v: unknown): v is TierSlug {
  * /api/billing/saas-sync reads the plan back from the CRM (through 0n3) and records it in location_plans.
  */
 export type BillingInterval = 'month' | 'year'
-export const PAID_SLUGS: TierSlug[] = ['starter', 'pro', 'agency', 'enterprise']
+/** The plans on sale, cheapest first. Starter ($47) is not one of them. */
+export const PAID_SLUGS: TierSlug[] = ['pro', 'agency', 'enterprise']
 export const TRIAL_DAYS = 7
 export const SALE_LINKS: Record<Exclude<TierSlug, 'free'>, Record<BillingInterval, string>> = {
   starter: { month: 'https://buy.stripe.com/7sYfZg2FadWj3Cccpu2wU0G', year: 'https://buy.stripe.com/7sY3cugw0cSfc8IfBG2wU0I' },
@@ -222,11 +241,25 @@ export const SALE_LINKS: Record<Exclude<TierSlug, 'free'>, Record<BillingInterva
   agency: { month: 'https://buy.stripe.com/8x27sKdjO2dBa0A6162wU0L', year: 'https://buy.stripe.com/fZueVc4NibOb1u489e2wU0M' },
   enterprise: { month: 'https://buy.stripe.com/7sY00i7Zu19x4GgexC2wU0N', year: 'https://buy.stripe.com/3cIbJ0frW5pN2y80GM2wU0O' },
 }
-/** What the buyer pays per period, in cents. Annual is ten months. */
+/**
+ * Is a yearly price on sale for this plan? Only when ten months still works out at $97 a month or more, the same rule as
+ * 0n3 launch.js yearlyOnSale, so the two sites offer the same yearly prices: Agency $2,970 and Enterprise $4,970; Pro is
+ * monthly only.
+ */
+export function yearlyOnSale(slug: TierSlug): boolean {
+  const t = getTier(slug)
+  if (!t || !t.priceCents || t.onSale === false) return false
+  return (t.priceCents * 10) / 12 >= 9700
+}
+/** The interval actually sold: a yearly request for a plan with no yearly price on sale is the monthly price. */
+export function soldInterval(slug: TierSlug, interval: BillingInterval): BillingInterval {
+  return interval === 'year' && yearlyOnSale(slug) ? 'year' : 'month'
+}
+/** What the buyer pays per period, in cents. Annual is ten months, where a yearly price is on sale. */
 export function periodCents(slug: TierSlug, interval: BillingInterval): number | null {
   const t = getTier(slug)
   if (!t || t.priceCents == null || t.priceCents === 0) return null
-  return interval === 'year' ? t.priceCents * 10 : t.priceCents
+  return soldInterval(slug, interval) === 'year' ? t.priceCents * 10 : t.priceCents
 }
 export function isPaidSlug(v: unknown): v is Exclude<TierSlug, 'free'> {
   return typeof v === 'string' && (PAID_SLUGS as string[]).includes(v)

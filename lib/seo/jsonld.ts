@@ -120,3 +120,82 @@ export function jsonLdScript(data: unknown) {
     dangerouslySetInnerHTML: { __html: JSON.stringify(data) },
   } as const
 }
+
+/* ── Added 2026-12-12 for the keyword guide (/ghl-agency-dashboard) ──────── */
+
+export interface HowToStepInput {
+  /** The step's short title, as rendered. */
+  name: string
+  /** The step's body, as rendered (plain text). */
+  text: string
+}
+
+/**
+ * HowTo from the SAME array the page renders as steps.
+ *
+ * Same reason as faqPage(): schema typed out beside a rendered list drifts the
+ * first time one is edited and the other is not. Build the visible <FxSteps>
+ * and this node from one constant.
+ */
+export function howTo(input: {
+  /** Absolute URL + fragment, e.g. `${SITE}/ghl-agency-dashboard#howto`. */
+  id: string
+  name: string
+  description?: string
+  steps: readonly HowToStepInput[]
+}) {
+  return {
+    '@type': 'HowTo',
+    '@id': input.id,
+    name: input.name,
+    ...(input.description ? { description: input.description } : {}),
+    step: input.steps.map((s, i) => ({
+      '@type': 'HowToStep',
+      position: i + 1,
+      name: s.name,
+      text: s.text,
+    })),
+  }
+}
+
+/**
+ * An Article node for a guide page, published by the one Organization.
+ *
+ * Dates are ABSOLUTE ISO dates passed in by the page, never `new Date()`: these
+ * pages are statically rendered, so a computed date freezes at build time and
+ * then lies for the life of the cache (CLAUDE.md, law 6).
+ */
+export function article(input: {
+  /** Path with leading slash, e.g. '/ghl-agency-dashboard'. */
+  path: string
+  headline: string
+  description: string
+  /** ISO date, e.g. '2026-12-12'. */
+  datePublished: string
+  /** ISO date; the "last verified" date the page prints. */
+  dateModified: string
+  /** Path or absolute URL of the hero image. */
+  image?: string
+  /** Optional @id references to the page's other nodes (FAQPage, HowTo, …). */
+  hasPart?: readonly string[]
+}) {
+  const url = `${SITE}${input.path}`
+  return {
+    '@type': 'Article',
+    '@id': `${url}#article`,
+    headline: input.headline,
+    description: input.description,
+    datePublished: input.datePublished,
+    dateModified: input.dateModified,
+    inLanguage: 'en',
+    url,
+    mainEntityOfPage: url,
+    isPartOf: { '@id': WEBSITE_ID },
+    author: orgRef,
+    publisher: orgRef,
+    ...(input.image
+      ? { image: input.image.startsWith('http') ? input.image : `${SITE}${input.image}` }
+      : {}),
+    ...(input.hasPart?.length ? { hasPart: input.hasPart.map((id) => ({ '@id': id })) } : {}),
+  }
+}

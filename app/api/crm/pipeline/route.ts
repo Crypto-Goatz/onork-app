@@ -1,16 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getAuthForLocation } from '@/lib/crm'
+import { resolveUserLocation, noCrmConnectedResponse } from '@/lib/crm/user-location'
 
 export const dynamic = 'force-dynamic'
 
 const CRM_API = 'https://services.leadconnectorhq.com'
 const CRM_VERSION = '2021-07-28'
 
-async function crmFetch(path: string, method = 'GET', body?: unknown) {
+/**
+ * Every call carries the credential for the caller's OWN location, from the one
+ * resolver (lib/crm getAuthForLocation). This used to send the house PIT
+ * (CRM_PIT_RAW / CRM_PIT) on every request, so the by-id calls below — a
+ * conversation's messages, a message to a contactId, a move of an
+ * opportunityId — reached the house account no matter whose location was
+ * resolved. A location-scoped token cannot.
+ */
+async function crmFetch(locationId: string, path: string, method = 'GET', body?: unknown) {
+  const auth = await getAuthForLocation(locationId)
+  if (!auth.token) {
+    return new Response(
+      JSON.stringify({ message: auth.unresolved || `No CRM credential for location ${locationId}. Paste that account's key at /connect.` }),
+      { status: 401, headers: { 'content-type': 'application/json' } },
+    )
+  }
   const res = await fetch(`${CRM_API}${path}`, {
     method,
     headers: {
-      Authorization: `Bearer ${process.env.CRM_PIT_RAW || process.env.CRM_PIT}`,
+      Authorization: `Bearer ${auth.token}`,
       'Content-Type': 'application/json',
       Version: CRM_VERSION,
     },
@@ -26,22 +43,14 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const pit = process.env.CRM_PIT_RAW || process.env.CRM_PIT
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('crm_location_id')
-    .eq('id', user.id)
-    .single()
-
-  const locationId = profile?.crm_location_id || process.env.CRM_LOCATION_ID
-  if (!pit || !locationId) {
-    return NextResponse.json({ error: 'CRM not configured' }, { status: 500 })
-  }
+  // The person's own location; the house default only for admins (lib/crm/user-location).
+  const loc = await resolveUserLocation({ supabase, userId: user.id })
+  if ('error' in loc) return noCrmConnectedResponse()
+  const locationId = loc.locationId
 
   try {
     // Fetch pipelines
-    const pipelinesRes = await crmFetch(`/opportunities/pipelines?locationId=${locationId}`)
+    const pipelinesRes = await crmFetch(locationId, `/opportunities/pipelines?locationId=${locationId}`)
     if (!pipelinesRes.ok) {
       const text = await pipelinesRes.text()
       return NextResponse.json(
@@ -56,6 +65,7 @@ export async function GET() {
     const results = []
     for (const pipeline of pipelines) {
       const oppsRes = await crmFetch(
+        locationId,
         `/opportunities/search?locationId=${locationId}&pipeline_id=${pipeline.id}`
       )
       let opportunities: unknown[] = []
@@ -84,10 +94,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const pit = process.env.CRM_PIT_RAW || process.env.CRM_PIT
-  if (!pit) {
-    return NextResponse.json({ error: 'CRM not configured' }, { status: 500 })
-  }
+  // Resolved BEFORE any branch, so the update path below is gated too — it used
+  // to move any opportunity id with the house PIT, for any signed-in account.
+  const loc = await resolveUserLocation({ supabase, userId: user.id })
+  if ('error' in loc) return noCrmConnectedResponse()
+  const locationId = loc.locationId
 
   try {
     const body = await request.json()
@@ -103,17 +114,7 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('crm_location_id')
-        .eq('id', user.id)
-        .single()
-      const locationId = profile?.crm_location_id || process.env.CRM_LOCATION_ID
-      if (!locationId) {
-        return NextResponse.json({ error: 'CRM location not configured' }, { status: 500 })
-      }
-
-      const res = await crmFetch('/opportunities/', 'POST', {
+      const res = await crmFetch(locationId, '/opportunities/', 'POST', {
         locationId,
         pipelineId,
         pipelineStageId: stage,
@@ -140,7 +141,7 @@ export async function POST(request: NextRequest) {
     }
 
     // CRM expects `pipelineStageId` (not `stageId`) on update.
-    const res = await crmFetch(`/opportunities/${opportunityId}`, 'PUT', {
+    const res = await crmFetch(locationId, `/opportunities/${opportunityId}`, 'PUT', {
       pipelineStageId: stage,
       ...(pipelineId ? { pipelineId } : {}),
     })

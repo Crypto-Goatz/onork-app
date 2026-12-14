@@ -26,6 +26,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Full history: scripts/gen-content-lastmod.mjs dates every sitemap URL
+          # from `git log`. On the default depth-1 clone the one commit it can see
+          # looks like it added every file, so the runner rewrote
+          # lib/content-lastmod.json with HEAD's time for all 272 files; the
+          # Vercel-side fallback build below has no .git and keeps the uploaded
+          # file. Result: 114 of 180 live lastmod values were the deploy commit's
+          # time (run 48911902190, measured 2026-12-12).
+          fetch-depth: 0
 
       - name: Detect package manager
         id: pm
@@ -39,6 +48,20 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      # Credentials live in Vercel env vars, never in source. This fails the
+      # job — before install, env pull and build — when any tracked file holds
+      # a CRM PIT, a Stripe live secret or a Vercel env envelope, so such a
+      # commit never deploys. Output names file:line + a sha256 prefix only.
+      - name: No credentials in source
+        run: node scripts/check-committed-secrets.mjs
+
+      # Every API route is listed in security/routes.json with who may call it,
+      # and a non-public route must contain the check for that access. Also:
+      # every server Supabase client verifies the session with the auth server
+      # (lib/supabase/verify-session.ts). Runs before install and build.
+      - name: Every API route declares its access
+        run: node scripts/check-route-auth.mjs
 
       - name: Enable corepack (pnpm/yarn support)
         run: |
@@ -67,6 +90,20 @@ jobs:
             # dependency graph nobody had ever tested locally.
             npm)  npm ci --legacy-peer-deps --no-audit --no-fund ;;
           esac
+
+      # The CRM webhook signature suite (scripts/test/crm-webhook-signature.test.ts):
+      # the one published key list, and each receiver's wiring against a fake
+      # database on 127.0.0.1 — signed events accepted, forged / replayed /
+      # foreign-app / wrong-action ones refused. A build that would refuse every
+      # genuine CRM event, or act on a forged one, must not ship.
+      # CRM_KEY_RETIREMENT_GUARD=warn: the dated "delete the retiring key"
+      # reminder becomes a ::warning:: here instead of a failure. A calendar
+      # date must never block an unrelated deploy — that is an outage with a
+      # delay fuse. Run locally (npm run test:crm-webhook) it fails as meant.
+      - name: CRM webhook signature tests
+        env:
+          CRM_KEY_RETIREMENT_GUARD: warn
+        run: npm run test:crm-webhook
 
       - name: Build with Vercel CLI
         # 2026-11-14: `next build`'s TypeScript pass hit Node's default ~2 GB heap ("Ineffective mark-compacts near heap limit")

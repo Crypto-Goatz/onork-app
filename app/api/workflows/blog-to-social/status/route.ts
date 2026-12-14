@@ -1,3 +1,4 @@
+import { requestUser } from '@/lib/auth/request-user'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
@@ -14,11 +15,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'executionId query param required' }, { status: 400 })
   }
 
+  // The caller's own executions only (2026-12-13).
+  const caller = await requestUser(req)
+  if (!caller?.userId) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
+
   const supabase = getAdmin()
   const { data, error } = await supabase
     .from('workflow_executions')
-    .select('id, status, steps, result, started_at, completed_at, error, workflow_type, input')
+    .select('id, status, steps, result, started_at, completed_at, error, workflow_type, input, user_id')
     .eq('id', executionId)
+    .eq('user_id', caller.userId)
     .single()
 
   if (error || !data) {

@@ -69,6 +69,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true })
   }
 
+  // No card is charged yet, so an unpaid top-up is the owner's test tool only
+  // (2026-12-13): credits that nobody paid for must not be mintable by customers.
+  if (!v.viewer.isOwner) return NextResponse.json({ error: 'Adding credits needs a card payment, which is not available yet.' }, { status: 501 })
   const cents = Number(body.cents)
   if (!WALLET.topupCents.includes(cents)) {
     return NextResponse.json(

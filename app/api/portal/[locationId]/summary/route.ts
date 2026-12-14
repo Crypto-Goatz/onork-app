@@ -170,6 +170,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ locationId:
     .from('location_connections')
     .select('location_id, location_name')
     .eq('location_id', locationId)
+    // The caller's own agency only (2026-12-12: any connected location
+    // matched, house included, whatever company the JWT was for).
+    .eq('company_id', session.claims.companyId)
     .eq('status', 'active')
     .maybeSingle()
   if (!conn) return NextResponse.json({ error: 'No such account.' }, { status: 404 })

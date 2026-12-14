@@ -50,6 +50,9 @@ import {
   dispatchV3Tool,
   toolToInputSchema,
 } from '@/lib/crm/v3/dispatch'
+import { getAuthForLocation } from '@/lib/crm'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { resolveUserLocation } from '@/lib/crm/user-location'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -247,7 +250,10 @@ async function resolveAuth(
         ctx: {
           tokenId: `profile:${profileRes.profile.id}`,
           userId: profileRes.profile.id,
-          locationId: (p.location_id as string) || '',
+          // The profiles column is crm_location_id — there is no `location_id`
+          // (checked against pwujhhmlrtxjmjzyttwn 2026-12-12), so this was always
+          // '' and every profile-token CRM call fell through to the house account.
+          locationId: ((p.crm_location_id as string) || '').trim(),
           scopes: ['read', 'write', 'execute'],
           channel: 'profile',
         },
@@ -322,14 +328,54 @@ function toMcpError(message: string, result?: unknown) {
 const CRM_BASE = 'https://services.leadconnectorhq.com'
 const CRM_VERSION = '2021-07-28'
 
-function crmHeaders(): Record<string, string> {
-  const pit = process.env.CRM_PIT || process.env.CRM_PIT_TOKEN || process.env.CRM_AGENCY_PIT || ''
+function crmHeaders(token: string): Record<string, string> {
   return {
-    Authorization: `Bearer ${pit}`,
+    Authorization: `Bearer ${token}`,
     Version: CRM_VERSION,
     'Content-Type': 'application/json',
     Accept: 'application/json',
   }
+}
+
+/**
+ * The CRM location + credential a tenant call acts on.
+ *
+ * 2026-12-12: CRM tools used the house PIT (CRM_PIT / CRM_PIT_TOKEN /
+ * CRM_AGENCY_PIT) for every caller, with `ctx.locationId || CRM_LOCATION_ID`
+ * as the location — and ctx.locationId was always '' for profile tokens. So
+ * any 0n_ token ran the 576 v3 tools against the house account. Now the
+ * location is the token's own, else the person's own (house default for
+ * admins only), and the credential is THAT location's, from the one resolver.
+ */
+/**
+ * The location a token acts on, re-checked at USE time.
+ *
+ * api_tokens.location_id is chosen by whoever minted the token (bridge/token
+ * and extension/token took it from the request body) and the authenticated
+ * role can UPDATE it through PostgREST. So the bound location is a claim:
+ * honoured only while the token's owner still owns it, which also stops tokens
+ * minted before the mint routes were fixed. Otherwise the person's own
+ * location (house default for admins only).
+ */
+async function tokenLocation(ctx: TokenContext | null): Promise<{ locationId: string } | { error: string }> {
+  if (!ctx) return { error: 'tool requires a 0n_ tenant token' }
+  const bound = (ctx.locationId || '').trim()
+  if (bound && bound !== 'unbound') {
+    if (await canUseLocation(ctx.userId, bound)) return { locationId: bound }
+    return { error: 'This token is bound to a CRM account that is not connected to your 0nCore account. Mint a new token.' }
+  }
+  const loc = await resolveUserLocation({ userId: ctx.userId })
+  if ('error' in loc) return { error: `${loc.error}: ${loc.message}` }
+  return { locationId: loc.locationId }
+}
+
+async function tenantCrm(ctx: TokenContext | null): Promise<{ locationId: string; token: string } | { error: string }> {
+  const loc = await tokenLocation(ctx)
+  if ('error' in loc) return { error: loc.error }
+  const locationId = loc.locationId
+  const auth = await getAuthForLocation(locationId)
+  if (!auth.token) return { error: auth.unresolved || `No CRM credential for location ${locationId}. Paste that account's key at /connect.` }
+  return { locationId, token: auth.token }
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -373,10 +419,12 @@ async function execTool(
       const query = String(args.query ?? '').trim()
       if (!query) return { error: 'query required' }
       const limit = Math.min(100, Math.max(1, Number(args.limit ?? 20)))
-      const locationId = ctx!.locationId
+      const crm = await tenantCrm(ctx)
+      if ('error' in crm) return { error: crm.error }
+      const locationId = crm.locationId
       const res = await fetch(`${CRM_BASE}/contacts/search`, {
         method: 'POST',
-        headers: crmHeaders(),
+        headers: crmHeaders(crm.token),
         body: JSON.stringify({ locationId, query, pageLimit: limit }),
       })
       const body = await res.json().catch(() => ({}))
@@ -387,10 +435,12 @@ async function execTool(
     case 'create_tag': {
       const tagName = String(args.name ?? '').trim()
       if (!tagName) return { error: 'name required' }
-      const locationId = ctx!.locationId
+      const crm = await tenantCrm(ctx)
+      if ('error' in crm) return { error: crm.error }
+      const locationId = crm.locationId
       const res = await fetch(`${CRM_BASE}/locations/${locationId}/tags`, {
         method: 'POST',
-        headers: crmHeaders(),
+        headers: crmHeaders(crm.token),
         body: JSON.stringify({ name: tagName }),
       })
       const body = await res.json().catch(() => ({}))
@@ -419,7 +469,9 @@ async function execTool(
     case 'dr_register_domain': {
       const domain = normalizeDomain(String(args.domain ?? ''))
       if (!domain) return { error: 'invalid domain' }
-      const locationId = ctx!.locationId
+      const loc = await tokenLocation(ctx)
+      if ('error' in loc) return { error: loc.error }
+      const locationId = loc.locationId
       const sb = drAdmin()
       const { data: existing } = await sb
         .from('dr_domains')
@@ -469,7 +521,9 @@ async function execTool(
     case 'dr_stats': {
       const sb = drAdmin()
       let siteId = (args.site_id as string) || ''
-      const locationId = ctx!.locationId
+      const loc = await tokenLocation(ctx)
+      if ('error' in loc) return { error: loc.error }
+      const locationId = loc.locationId
       if (!siteId && args.domain) {
         const d = normalizeDomain(String(args.domain))
         if (!d) return { error: 'invalid domain' }
@@ -513,12 +567,23 @@ async function execTool(
       // v3 CRM dispatcher — handles every crm_<sdkMethod> tool from the
       // generated catalog. One generic path → 576 tools.
       if (V3_TOOL_INDEX[name]) {
-        const pit =
-          process.env.CRM_PIT || process.env.CRM_PIT_TOKEN || process.env.CRM_AGENCY_PIT || ''
-        if (!pit) return { error: 'CRM PIT not configured (set CRM_PIT)' }
+        const crm = await tenantCrm(ctx)
+        if ('error' in crm) return { error: crm.error }
+        // A locationId named in the arguments must be one this person owns,
+        // and then it is called with THAT location's credential.
+        const named = typeof args.locationId === 'string' ? args.locationId.trim() : ''
+        let target = crm
+        if (named && named !== crm.locationId) {
+          if (!(ctx?.userId && (await canUseLocation(ctx.userId, named)))) {
+            return { error: 'That CRM account is not connected to your 0nCore account.' }
+          }
+          const auth = await getAuthForLocation(named)
+          if (!auth.token) return { error: auth.unresolved || `No CRM credential for location ${named}. Paste that account's key at /connect.` }
+          target = { locationId: named, token: auth.token }
+        }
         const r = await dispatchV3Tool(name, args, {
-          accessToken: pit,
-          locationId: ctx?.locationId || process.env.CRM_LOCATION_ID || '',
+          accessToken: target.token,
+          locationId: target.locationId,
         })
         if (!r.ok) return { error: r.error ?? `CRM ${r.status}`, result: r.data }
         return { result: r.data }

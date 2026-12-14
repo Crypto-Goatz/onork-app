@@ -1,3 +1,5 @@
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { BOARDS, fetchBoard } from '@/lib/research/ideas'
@@ -32,6 +34,8 @@ function admin() {
 }
 
 export async function GET(req: NextRequest) {
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  if (!isCronRequest(req) && !(await verifyAdmin()).ok) return cronUnauthorized()
   // Vercel signs its cron calls; anything else needs the secret. Without this
   // the endpoint is a free way to make us scrape someone else's site on demand.
   const isVercelCron = req.headers.get('user-agent')?.includes('vercel-cron')

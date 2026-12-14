@@ -4,6 +4,7 @@
 
 import { NextRequest } from 'next/server'
 import { handleThink } from '@/lib/brain/think-route'
+import { callAsCaller, uuidParam } from '@/lib/brain/caller'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -14,33 +15,27 @@ const SLUG = 'hipaa_scanner'
 export async function POST(req: NextRequest) {
   return handleThink(req, {
     slug: SLUG,
-    async execute(decision) {
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://0ncore.com'
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (process.env.INTERNAL_DISPATCH_SECRET) headers['x-internal-secret'] = process.env.INTERNAL_DISPATCH_SECRET
-
+    async execute(decision, _body, _userId, caller) {
+      // Downstream calls carry the caller's own token, never a house secret:
+      // /api/hipaa/scan and /api/hipaa/report are admin-only and check that
+      // against THIS person (lib/brain/caller.ts, 2026-12-13).
       const tool = decision.tool
 
       if (tool === 'scan_organization') {
-        const r = await fetch(`${baseUrl}/api/hipaa/scan`, {
-          method: 'POST', headers,
-          body: JSON.stringify({
-            url: decision.params.url ?? decision.params.org_url,
-            depth: decision.params.depth ?? 'standard',
-          }),
+        const url = decision.params.url ?? decision.params.org_url
+        return callAsCaller(caller, '/api/hipaa/scan', {
+          body: {
+            publicUrl: url,
+            dashboardUrl: decision.params.dashboard_url ?? url,
+            companyName: decision.params.company_name ?? decision.params.org_name,
+          },
         })
-        return { output: await r.json().catch(() => ({})), success: r.ok }
       }
 
       if (tool === 'generate_report') {
-        const r = await fetch(`${baseUrl}/api/hipaa/report`, {
-          method: 'POST', headers,
-          body: JSON.stringify({
-            scan_id: decision.params.scan_id,
-            format: decision.params.format ?? 'pdf',
-          }),
-        })
-        return { output: await r.json().catch(() => ({})), success: r.ok }
+        const scanId = uuidParam(decision.params.scan_id)
+        if (!scanId) return { output: { error: 'scan_id must be an assessment id' }, success: false }
+        return callAsCaller(caller, `/api/hipaa/report?assessmentId=${scanId}`, { method: 'GET' })
       }
 
       if (tool === 'explain_finding') {

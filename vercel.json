@@ -17,16 +17,8 @@
       "schedule": "0 6 * * *"
     },
     {
-      "path": "/api/cron/market-collect",
-      "schedule": "15 */6 * * *"
-    },
-    {
-      "path": "/api/cron/market-aggregate",
-      "schedule": "30 11 * * *"
-    },
-    {
-      "path": "/api/cron/market-match",
-      "schedule": "0 3 * * *"
+      "path": "/api/cron/blog-images",
+      "schedule": "20 * * * *"
     },
     {
       "path": "/api/cron/run-marketplace-apps",
@@ -51,10 +43,6 @@
     {
       "path": "/api/cron/indexnow-daily",
       "schedule": "0 9 * * *"
-    },
-    {
-      "path": "/api/sxo-indexer/tick",
-      "schedule": "*/5 * * * *"
     },
     {
       "path": "/api/cron/stack-scan-drain",

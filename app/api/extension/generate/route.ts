@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { requestUser } from '@/lib/auth/request-user'
+import { limitByUser } from '@/lib/security/guards'
 
 const GROQ_KEY = process.env.GROQ_API_KEY
 
@@ -9,24 +10,22 @@ const GROQ_KEY = process.env.GROQ_API_KEY
  * Auth: Bearer token (Supabase session) or extension token
  */
 export async function POST(req: NextRequest) {
-  // Auth check
-  const supabase = await createClient()
-  const user = (await supabase.auth.getSession()).data.session?.user ?? null
-
-  if (!user) {
-    // Try bearer token from extension
-    const auth = req.headers.get('authorization')
-    if (!auth?.startsWith('Bearer ')) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-    // For now, allow any bearer token — will add proper extension token validation later
-  }
+  // Auth: a verified caller only — session, 0n token, 0n3 token or app JWT.
+  // "Any Bearer value" was accepted until 2026-12-13.
+  const caller = await requestUser(req)
+  if (!caller) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const limited = await limitByUser(caller.id, 'extension/generate', 200, 86400)
+  if (limited) return limited
 
   if (!GROQ_KEY) {
     return NextResponse.json({ error: 'AI not configured' }, { status: 500 })
   }
 
-  const { prompt, system, max_tokens = 800 } = await req.json()
+  const body = await req.json().catch(() => ({}))
+  const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 12000) : ''
+  // The system prompt is ours; the caller may only pick the length, capped.
+  const system: string | null = null
+  const max_tokens = Math.min(Math.max(Number(body.max_tokens) || 800, 50), 1500)
 
   if (!prompt) {
     return NextResponse.json({ error: 'Missing prompt' }, { status: 400 })

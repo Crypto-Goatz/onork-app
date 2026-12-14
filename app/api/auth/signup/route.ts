@@ -20,6 +20,7 @@ import { postSignupProvision } from '@/lib/provision/post-signup'
 import { mintConfirmLink, sendConfirmEmail } from '@/lib/auth/confirm-email'
 import { findOnCoreUserByEmail } from '@/lib/oauth/connections'
 import { verifyCaptcha, e2eBypass } from '@/lib/security/captcha'
+import { attributionFromCookies, sanitizeAttribution } from '@/lib/analytics/attribution'
 
 // Vercel bounds total execution (including after() callbacks) by maxDuration.
 // CRM sub-location create + master snapshot deploy can take 20-40s, so set 60.
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'During peak promotions, registrations may briefly pause when sign-up volume exceeds what we can safely onboard at once. If that happens, try again in a few minutes — nothing you entered is lost.' }, { status: 429 })
   }
   try {
-    const { email, password, full_name, company, website, mode, captchaToken } = await req.json()
+    const { email, password, full_name, company, website, mode, captchaToken, attribution: rawAttribution } = await req.json()
     const origin = new URL(req.url).origin
 
     /*
@@ -144,8 +145,20 @@ export async function POST(req: NextRequest) {
 
     const userId = authData.user.id
 
-    // Run shared post-signup provisioning (profile + family match + CRM
-    // contact + sub-location queue + onboarding event)
+    /*
+      SIGN-UP ATTRIBUTION. The form sends landing page, referrer, utm, the GA4
+      client id and the CRO9 visitor/session ids (lib/analytics/browser.ts).
+      It is user input, so it is re-validated here; a caller that sends none
+      (app/get-started posts to this route too) still gets whatever this
+      request's own cookies show. Stored on the signup_complete audit row, read
+      back at the confirmation click to attribute the sign_up conversion.
+    */
+    const attribution =
+      sanitizeAttribution(rawAttribution) ?? attributionFromCookies(req.headers.get('cookie'))
+
+    // Run shared post-signup provisioning (profile + CRM contact + onboarding
+    // event). The address is unconfirmed here, so no family location is
+    // linked: that happens at the click (/auth/callback).
     const result = await postSignupProvision({
       userId,
       email,
@@ -153,6 +166,7 @@ export async function POST(req: NextRequest) {
       company: company || null,
       website: website || null,
       source: '0ncore-signup',
+      attribution,
     })
 
     /*
@@ -173,17 +187,15 @@ export async function POST(req: NextRequest) {
       console.error('[auth/signup] confirmation email failed:', confirmationError)
     }
 
+    // No token, location, contact id or family/VIP flag in this answer: the
+    // address is unconfirmed, the person cannot sign in until the click, and a
+    // 0n_ key handed to whoever typed an address is a key to that address's
+    // account (security review 2026-12-12). The key is on the hub after sign-in.
     return NextResponse.json({
       ok: true,
       confirmationSent,
       ...(confirmationError ? { confirmationError } : {}),
       userId,
-      token: result.token,
-      familyMatched: result.familyMatched,
-      familyLocation: result.familyLocationName,
-      vip: result.vip,
-      crmContactId: result.crmContactId,
-      crmLocationId: result.crmLocationId,
     })
   } catch (err) {
     console.error('[auth/signup] error:', err)

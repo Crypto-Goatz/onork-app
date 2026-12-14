@@ -1,3 +1,4 @@
+import { isOwnerEmail } from '@/lib/owner'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { createClient as createServerClient } from '@/lib/supabase/server'
@@ -20,6 +21,8 @@ export async function POST(req: NextRequest) {
     const { data: { session } } = await server.auth.getSession()
   const user = session?.user ?? null
     if (!user) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
+    // Deploys into the company's own hosting team: the owner only (2026-12-13).
+    if (!isOwnerEmail(user.email)) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
 
     const body = await req.json()
     const html = body.html as string

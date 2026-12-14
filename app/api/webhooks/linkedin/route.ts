@@ -7,6 +7,7 @@
  * Spec: https://learn.microsoft.com/en-us/linkedin/shared/api-guide/webhook-validation
  */
 
+import { verifyLinkedIn, refused } from '@/lib/security/webhook-verify'
 import { NextRequest, NextResponse } from 'next/server'
 import { createHmac } from 'crypto'
 import { createClient } from '@supabase/supabase-js'
@@ -35,6 +36,12 @@ export async function GET(req: NextRequest) {
 
   if (!challengeCode) {
     return NextResponse.json({ error: 'challengeCode required' }, { status: 400 })
+  }
+  // LinkedIn's challengeCode is a UUID. The response is HMAC(clientSecret, code) —
+  // the same key and algorithm as X-LI-Signature on event POSTs — so answering for
+  // any other string would sign arbitrary text. Only a UUID is answered.
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(challengeCode)) {
+    return NextResponse.json({ error: 'challengeCode must be a UUID' }, { status: 400 })
   }
 
   const clientSecret = getClientSecret()
@@ -71,6 +78,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const clientSecret = getClientSecret()
   const rawBody = await req.text()
+  // Signature required, not merely checked when present (2026-12-13).
+  if (!verifyLinkedIn(req.headers, rawBody)) return refused('linkedin')
 
   // Verify signature
   const signature = req.headers.get('x-li-signature')

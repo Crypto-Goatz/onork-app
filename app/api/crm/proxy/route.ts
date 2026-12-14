@@ -28,6 +28,7 @@ const supabase = createClient(
  */
 import { getAuthForLocation, fallbackCredentials } from '@/lib/crm'
 import { canUseLocation } from '@/lib/crm/owned-locations'
+import { resolveUserLocation, noCrmConnectedResponse } from '@/lib/crm/user-location'
 
 export async function POST(req: NextRequest) {
   // Auth — get user from session
@@ -36,9 +37,27 @@ export async function POST(req: NextRequest) {
   const user = session?.user ?? null
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { method = 'GET', path, body: reqBody, locationId: overrideLocationId } = await req.json()
+  const { method: rawMethod = 'GET', path, body: reqBody, locationId: overrideLocationId } = await req.json()
 
   if (!path) return NextResponse.json({ error: 'path required' }, { status: 400 })
+  // THE PATH IS PART OF THE URL, so it can move the HOST (security review
+  // 2026-12-12): `${CRM_API}${path}` with path '.attacker.example/x' is
+  // https://services.leadconnectorhq.com.attacker.example/x, and this proxy then
+  // sends the location's credential there — and on a 401, every fallback
+  // credential too. A path must be an absolute path on the CRM API, and the
+  // final URL's origin is re-checked before any credential is sent.
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
+    return NextResponse.json({ error: 'path must be an absolute CRM API path, like /contacts/' }, { status: 400 })
+  }
+  try {
+    if (new URL(path, CRM_API).origin !== CRM_API) throw new Error('origin')
+  } catch {
+    return NextResponse.json({ error: 'path must be an absolute CRM API path, like /contacts/' }, { status: 400 })
+  }
+  const method = String(rawMethod).toUpperCase()
+  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    return NextResponse.json({ error: `method not allowed: ${method}` }, { status: 400 })
+  }
 
   // Resolve location — NEVER fall back to another user's location
   let locationId = overrideLocationId?.trim() || ''
@@ -48,30 +67,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'That CRM account is not connected to your 0nCore account.' }, { status: 403 })
   }
   if (!locationId) {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('crm_location_id, is_admin, is_vip')
-      .eq('id', user.id)
-      .single()
-    locationId = profile?.crm_location_id?.trim() || ''
-
-    // Failsafe: if admin/VIP has empty location, auto-fix it
-    if (!locationId && (profile?.is_admin || profile?.is_vip)) {
-      // Set a default location for admin users and persist it
-      const defaultLoc = process.env.CRM_LOCATION_ID || ''
-      if (defaultLoc) {
-        locationId = defaultLoc
-        // Persist so this doesn't happen again
-        await supabase.from('profiles').update({ crm_location_id: defaultLoc }).eq('id', user.id)
-      }
-    }
-  }
-
-  if (!locationId) {
-    return NextResponse.json({
-      error: 'No CRM location provisioned for your account. Go to Settings to provision your CRM.',
-      needs_provision: true,
-    }, { status: 403 })
+    // The person's own location; the house default only for admins
+    // (lib/crm/user-location). This used to hand the house location to VIPs
+    // too — VIP is comped billing, not staff — and WROTE it onto their
+    // profile, so the house account became "theirs" from then on.
+    const loc = await resolveUserLocation({ supabase, userId: user.id })
+    if ('error' in loc) return noCrmConnectedResponse({ needs_provision: true })
+    locationId = loc.locationId
   }
 
   // Get the right token for this location — the shared resolver, never a local pick.
@@ -123,6 +125,13 @@ export async function POST(req: NextRequest) {
     || (/^\/contacts\/[^/]+/.test(pathOnly) && !/^\/contacts\/(search|upsert|bulk)(\/|$)/.test(pathOnly))
   if (['POST', 'PUT', 'PATCH'].includes(method) && !scopedByPath && reqBody && typeof reqBody === 'object' && !reqBody.locationId) {
     finalBody = { ...reqBody, locationId }
+  }
+
+  // The last word before any credential leaves: the URL must still be the CRM API.
+  let finalOrigin = ''
+  try { finalOrigin = new URL(url).origin } catch { /* refused below */ }
+  if (finalOrigin !== CRM_API) {
+    return NextResponse.json({ error: 'path must be an absolute CRM API path, like /contacts/' }, { status: 400 })
   }
 
   try {

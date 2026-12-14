@@ -39,12 +39,13 @@ async function crmRequest(path: string, method: string, token: string, body?: Re
  * or an internal hop carrying the dispatch secret (the auth callback and the
  * sub-account step call this server-to-server).
  */
-async function authorizeProvision(request: Request, userId: string): Promise<boolean> {
+async function authorizeProvision(request: Request, userId: string): Promise<{ ok: boolean; sessionEmail?: string }> {
   const secret = process.env.INTERNAL_DISPATCH_SECRET || ''
   const presented = request.headers.get('x-internal-secret') || ''
-  if (secret && presented && presented.length === secret.length && timingSafeEqual(Buffer.from(presented), Buffer.from(secret))) return true
+  if (secret && presented && presented.length === secret.length && timingSafeEqual(Buffer.from(presented), Buffer.from(secret))) return { ok: true }
   const ctx = await getAuthContext(request)
-  return !!ctx && ctx.userId === userId
+  if (!ctx || ctx.userId !== userId) return { ok: false }
+  return { ok: true, sessionEmail: (ctx.email || '').trim().toLowerCase() || undefined }
 }
 
 /**
@@ -61,22 +62,40 @@ export async function POST(request: Request) {
   }
 
   const userId = body.user_id as string
-  const email = body.email as string
+  let email = body.email as string
   const name = body.name as string
   const subaccountName = (body.subaccount_name as string | undefined) || ''
 
   if (!userId || !email) {
     return NextResponse.json({ error: 'user_id and email required' }, { status: 400 })
   }
-  if (!(await authorizeProvision(request, userId))) {
+  const authz = await authorizeProvision(request, userId)
+  if (!authz.ok) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  // A self-call provisions the SESSION's email, never one from the body.
+  // Step 1 looks that email up in the house CRM and returns/stores the match,
+  // so a body email let any account learn whether an address was a house
+  // contact, get its id, and bind it to their own profile (2026-12-12).
+  if (authz.sessionEmail) email = authz.sessionEmail
 
   const admin = getAdmin()
   const results: Record<string, unknown> = { user_id: userId }
 
+  // ALREADY PROVISIONED → only the sub-account step may still be owed (a plan
+  // that now includes one). Steps 1-2 and the seeds 4-6 ran the first time;
+  // re-running them reset user_tiers to the lobby, overwrote the K1 business
+  // profile onboarding wrote, and set tier_level back to 0 (review 2026-12-12).
+  const { data: provisionedCheck } = await admin
+    .from('profiles')
+    .select('provisioned_at')
+    .eq('id', userId)
+    .maybeSingle()
+  const alreadyProvisioned = !!provisionedCheck?.provisioned_at
+  if (alreadyProvisioned) results.already_provisioned = true
+
   // ── 1. CRM Contact ────────────────────────────────────────
-  if (CRM_PIT) {
+  if (CRM_PIT && !alreadyProvisioned) {
     try {
       // Check if contact already exists
       const searchResult = await crmRequest(
@@ -119,14 +138,14 @@ export async function POST(request: Request) {
       results.crm_status = 'error'
       results.crm_error = (err as Error).message
     }
-  } else {
+  } else if (!alreadyProvisioned) {
     results.crm_status = 'skipped'
     results.crm_note = 'CRM_PIT not configured'
   }
 
   // ── 2. Stripe Customer ────────────────────────────────────
   const STRIPE_SECRET = process.env.STRIPE_SECRET_KEY
-  if (STRIPE_SECRET) {
+  if (STRIPE_SECRET && !alreadyProvisioned) {
     try {
       const { data: profile } = await admin.from('profiles').select('stripe_customer_id').eq('id', userId).single()
 
@@ -166,7 +185,7 @@ export async function POST(request: Request) {
       results.stripe_status = 'error'
       results.stripe_error = (err as Error).message
     }
-  } else {
+  } else if (!alreadyProvisioned) {
     results.stripe_status = 'skipped'
     results.stripe_note = 'STRIPE_SECRET_KEY not configured'
   }
@@ -196,6 +215,11 @@ export async function POST(request: Request) {
         if (subData.crm_location_id) {
           results.crm_location_id = subData.crm_location_id
           results.crm_subaccount_status = subData.status
+        } else if (subData.status === 'not_included') {
+          // Not a failure: this plan does not include a CRM account
+          // (lib/provision/crm-account-gate.ts). The person connects their own.
+          results.crm_subaccount_status = 'not_included'
+          results.crm_subaccount_note = subData.error
         } else {
           results.crm_subaccount_status = 'failed'
           results.crm_subaccount_error = subData.error || subData.detail
@@ -210,28 +234,35 @@ export async function POST(request: Request) {
     results.crm_subaccount_note = 'CRM_AGENCY_PIT not configured'
   }
 
-  // ── 4. Seed user_tiers at tier 0 (lobby) ──────────────────
+  if (alreadyProvisioned) {
+    results.provisioned = true
+    return NextResponse.json(results)
+  }
+
+  // ── 4. Seed user_tiers at tier 0 (lobby) — seed only, never overwrite ──
   await admin.from('user_tiers').upsert({
     user_id: userId,
     tier_level: 0,
     tier_name: 'lobby',
-  }, { onConflict: 'user_id' })
+  }, { onConflict: 'user_id', ignoreDuplicates: true })
   results.user_tier = 'lobby (0)'
 
   // ── 5. Seed K1 in kb_content_queue (pending — filled during onboarding) ──
+  //    Seed only: onboarding writes this row with the real business profile.
   await admin.from('kb_content_queue').upsert({
     user_id: userId,
     layer: 'K1',
     content: { business_name: '', brand_tone: 'professional' },
     status: 'pending',
-  }, { onConflict: 'user_id,layer' })
+  }, { onConflict: 'user_id,layer', ignoreDuplicates: true })
   results.k1_seeded = true
 
-  // ── 6. Update profile as provisioned (but NOT onboarded yet) ──
+  // ── 6. Mark the profile provisioned (but NOT onboarded yet) ──
+  //    Only the first time (provisioned_at is null), so a tier set since is kept.
   await admin.from('profiles').update({
     provisioned_at: new Date().toISOString(),
     tier_level: 0,
-  }).eq('id', userId)
+  }).eq('id', userId).is('provisioned_at', null)
 
   results.provisioned = true
 

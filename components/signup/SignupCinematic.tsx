@@ -23,6 +23,18 @@ import { createClient } from '@/lib/supabase/client'
 import ProvisioningTakeover from './ProvisioningTakeover'
 import HCaptchaBox from '@/components/security/HCaptchaBox'
 import ResendConfirmation from '@/components/auth/ResendConfirmation'
+import { collectSignupAttribution, stashOAuthSignupAttribution } from '@/lib/analytics/browser'
+import { track } from '@/lib/track'
+import CATALOG from '@/lib/catalog-count.json'
+import { CRM_PLAN_NOTE, FREE_PLAN, PRICING_HREF, SIGNUP_CTA } from '@/lib/offer'
+
+/*
+  Derived, not typed: the same build-time count the layout and footer use
+  (scripts/gen-catalog-count.mjs). This page said "1,640+ AI tools" while the
+  catalog floor was 1,300+. If the count could not be derived, the number
+  comes off rather than going out stale.
+*/
+const CAPABILITIES = CATALOG.ok ? `${CATALOG.capabilitiesDisplay.toLocaleString('en-US')}+ capabilities` : null
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -107,6 +119,8 @@ export default function SignupCinematic({
 
   async function handleOAuth(provider: 'linkedin_oidc') {
     setError(null)
+    // /auth/callback reads this back to attribute a new account's sign_up.
+    stashOAuthSignupAttribution()
     const options: Record<string, unknown> = {
       redirectTo: `${window.location.origin}/auth/callback`,
       scopes: 'openid profile email w_member_social',
@@ -135,6 +149,9 @@ export default function SignupCinematic({
           company: company.trim(),
           password,
           captchaToken,
+          // Landing page, referrer, utm, GA4 + CRO9 ids. Never the email.
+          // Stored with the account; read back at the confirmation click.
+          attribution: collectSignupAttribution('form'),
         }),
       })
       const body = await res.json().catch(() => ({}))
@@ -150,6 +167,8 @@ export default function SignupCinematic({
 
       // The address is unconfirmed until they click the link we sent through
       // the CRM; a password sign-in here would be refused. Show the inbox screen.
+      // A funnel step, not the conversion: sign_up fires at the confirmation.
+      track('sign_up_started', { method: 'email' })
       setSubmitting(false)
       setApiDone(false)
       setSentTo(email.trim().toLowerCase())
@@ -219,8 +238,8 @@ export default function SignupCinematic({
             transition={{ duration: 0.6, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
             className="mt-6 text-lg text-[#8b949e] leading-relaxed max-w-xl"
           >
-            1,640+ AI tools, real-time CRM, MCP infrastructure — all
-            orchestrated for you. Free forever. Set up in 60 seconds.
+            {CAPABILITIES ? `${CAPABILITIES} and MCP infrastructure` : 'MCP infrastructure'}, working
+            inside the CRM you already use.
           </motion.p>
 
           <motion.ul
@@ -230,9 +249,11 @@ export default function SignupCinematic({
             className="mt-10 space-y-3 text-sm text-[#8b949e]"
           >
             {[
-              'Free forever — no card required',
-              'AI brain registry, MCP tools, Slack + CRM all connected',
-              'CRM workspace ready when you are — claim it in one click',
+              // No card field on this form. Price and plans: /pricing.
+              'No card required to sign up',
+              // Owner ruling 2026-12-12 ("free app, paid CRM"): read from
+              // lib/offer.ts, never typed here. Never say the CRM is free.
+              ...FREE_PLAN.includes,
             ].map((line) => (
               <li key={line} className="flex items-start gap-2.5">
                 <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#7ed957] shrink-0" />
@@ -259,11 +280,11 @@ export default function SignupCinematic({
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className="bg-white/[0.03] backdrop-blur border border-white/[0.08] rounded-2xl p-7"
+          className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-7"
         >
           <div className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-[#7ed957] mb-6">
             <Sparkles className="w-3.5 h-3.5" />
-            Free signup
+            Sign up
           </div>
 
           {/* OAuth row — LinkedIn only (Google removed) */}
@@ -372,11 +393,18 @@ export default function SignupCinematic({
                 scale: canSubmit ? 1 : 0.98,
               }}
               transition={{ duration: 0.3 }}
-              className="mt-8 w-full inline-flex items-center justify-center gap-2 bg-[#7ed957] text-[#020810] py-3 rounded-lg font-bold text-sm shadow-[0_0_32px_rgba(126,217,87,0.4)] hover:brightness-110 transition disabled:cursor-not-allowed"
+              className="mt-8 w-full min-h-11 inline-flex items-center justify-center gap-2 bg-[#7ed957] text-[#020810] px-4 py-3 rounded-lg font-bold text-sm text-center text-balance shadow-[0_0_32px_rgba(126,217,87,0.4)] hover:brightness-110 transition disabled:cursor-not-allowed"
             >
-              Create account
-              <ArrowRight className="w-4 h-4" />
+              {SIGNUP_CTA}
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </motion.button>
+            {/* Verbatim from lib/offer.ts, beside the sign-up CTA as the ruling allows. */}
+            <p className="mt-3 text-center text-xs text-[#8b949e] text-balance">
+              {CRM_PLAN_NOTE}{' '}
+              <Link href={PRICING_HREF} className="text-[#7ed957] hover:underline">
+                See pricing
+              </Link>
+            </p>
             {/* Honest about the brake on sign-ups (Mike, 2026-09-13). */}
             <p className="mt-3 text-center text-xs text-white/40">During peak promotions, registrations may briefly pause when sign-up volume exceeds what we can safely onboard at once. If that happens, try again in a few minutes — nothing you entered is lost.</p>
           </form>

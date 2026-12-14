@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { headerSecretMatches } from '@/lib/security/guards'
 
 export const dynamic = 'force-dynamic'
 
@@ -92,8 +93,10 @@ async function fulfillCustomAutomation(order: Record<string, unknown>): Promise<
 }
 
 async function fulfillOnApp(order: Record<string, unknown>, supabase: ReturnType<typeof getSupabase>): Promise<FulfillmentResult> {
-  const meta = (order.metadata as Record<string, unknown>) || {}
-  const appId = meta.app_id as string | undefined
+  // The app comes from the PRODUCT, never from order metadata: the buyer wrote
+  // that, so a cheap order could otherwise name any app (2026-12-13).
+  const product = (order.ucp_products as { app_config?: { app_id?: string } } | null) || null
+  const appId = product?.app_config?.app_id
   const userId = order.buyer_user_id as string | undefined
 
   if (!appId || !userId) {
@@ -164,6 +167,10 @@ async function fulfillManual(order: Record<string, unknown>): Promise<Fulfillmen
 }
 
 export async function POST(req: NextRequest) {
+  // Called by our own Stripe webhook only (2026-12-13).
+  if (!headerSecretMatches(req, 'x-internal-secret', 'INTERNAL_DISPATCH_SECRET')) {
+    return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  }
   try {
     const body = await req.json().catch(() => ({}))
     const orderId = body.order_id
@@ -236,19 +243,9 @@ export async function POST(req: NextRequest) {
       status: result.status,
       fulfillment_type: fulfillmentType,
       deliverable: result.deliverable,
-    }, { headers: { 'Access-Control-Allow-Origin': '*' } })
+    })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Fulfillment error'
     return NextResponse.json({ error: message }, { status: 500 })
   }
-}
-
-export async function OPTIONS() {
-  return new NextResponse(null, {
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    },
-  })
 }

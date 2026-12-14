@@ -1,3 +1,5 @@
+import { headerSecretMatches, assertPublicUrl } from '@/lib/security/guards'
+import { resolveUserLocation } from '@/lib/crm/user-location'
 import { createClient } from '@/lib/supabase/server'
 import { crmGet, crmPost, crmPut } from '@/lib/crm'
 
@@ -62,7 +64,7 @@ function resolveInputs(
 async function executeStep(
   step: Step,
   locationId: string,
-  context: { trigger: Record<string, unknown>; outputs: Record<string, unknown>; variables: Record<string, string> }
+  context: { trigger: Record<string, unknown>; outputs: Record<string, unknown>; variables: Record<string, string>; ownerId?: string | null }
 ): Promise<StepResult> {
   const start = Date.now()
   const inputs = resolveInputs(step.inputs || {}, context)
@@ -359,7 +361,7 @@ ${prevOutputs || 'No previous steps executed yet.'}`
       // ── WordPress ──
       case 'wp_create_post': {
         // Execute via connected WordPress site's MCP endpoint
-        const siteEndpoint = inputs.mcp_endpoint || inputs.site_url
+        const siteEndpoint = await assertPublicUrl(inputs.mcp_endpoint || inputs.site_url || '').then((u) => u.toString())
         if (siteEndpoint) {
           const wpRes = await fetch(siteEndpoint, {
             method: 'POST',
@@ -374,7 +376,7 @@ ${prevOutputs || 'No previous steps executed yet.'}`
       }
 
       case 'wp_update_post': {
-        const siteEndpoint = inputs.mcp_endpoint || inputs.site_url
+        const siteEndpoint = await assertPublicUrl(inputs.mcp_endpoint || inputs.site_url || '').then((u) => u.toString())
         if (siteEndpoint) {
           const wpRes = await fetch(siteEndpoint, {
             method: 'POST',
@@ -389,7 +391,7 @@ ${prevOutputs || 'No previous steps executed yet.'}`
       }
 
       case 'wp_install_plugin': {
-        const siteEndpoint = inputs.mcp_endpoint || inputs.site_url
+        const siteEndpoint = await assertPublicUrl(inputs.mcp_endpoint || inputs.site_url || '').then((u) => u.toString())
         if (siteEndpoint) {
           const wpRes = await fetch(siteEndpoint, {
             method: 'POST',
@@ -408,7 +410,7 @@ ${prevOutputs || 'No previous steps executed yet.'}`
       case 'wp_bulk_content':
       case 'wp_health_check':
       case 'wc_process_order': {
-        const siteEndpoint = inputs.mcp_endpoint || inputs.site_url
+        const siteEndpoint = await assertPublicUrl(inputs.mcp_endpoint || inputs.site_url || '').then((u) => u.toString())
         if (siteEndpoint) {
           const wpRes = await fetch(siteEndpoint, {
             method: 'POST',
@@ -475,22 +477,12 @@ ${prevOutputs || 'No previous steps executed yet.'}`
         else if (inputs.mcp_server) mode = 'mcp_registry'
         else throw new Error('one of url / prompt / mcp_server required')
 
-        // Resolve the user_id from the workflow context (the outer POST handler
-        // owns auth, but step execution doesn't have direct supabase access here)
-        const { createClient: cc } = await import('@supabase/supabase-js')
-        const sb = cc(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-        const { data: prof } = await sb
-          .from('profiles')
-          .select('id')
-          .eq('crm_location_id', locationId)
-          .maybeSingle()
-
         const pkg = await packageService({
           mode,
           url: inputs.url,
           prompt: inputs.prompt,
           mcp_server: inputs.mcp_server,
-          user_id: prof?.id,
+          user_id: context.ownerId ?? undefined,
         })
         output = {
           status: 'package_generated',
@@ -556,12 +548,9 @@ ${prevOutputs || 'No previous steps executed yet.'}`
       }
 
       case 'service_packager_sync_registry': {
-        const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://0ncore.com'
-        const r = await fetch(`${baseUrl}/api/cron/mcp-registry-sync`, {
-          headers: process.env.CRON_SECRET ? { Authorization: `Bearer ${process.env.CRON_SECRET}` } : {},
-        })
-        const data = await r.json().catch(() => ({}))
-        output = { status: 'registry_synced', ...data }
+        // The registry sync is a platform job on its own schedule; a customer
+        // automation must not run it with the cron secret (2026-12-13).
+        output = { status: 'not_available', message: 'The registry syncs on its own schedule.' }
         break
       }
 
@@ -578,6 +567,18 @@ ${prevOutputs || 'No previous steps executed yet.'}`
           if (!serverId || !toolName) {
             output = { status: 'invalid_mcp_step', tool: step.tool }
             break
+          }
+          // The server must belong to the owner of this run (2026-12-13).
+          {
+            const { createServiceClient } = await import('@/lib/connect/service-client')
+            const sdb = createServiceClient()
+            const { data: own } = sdb && context.ownerId
+              ? await sdb.from('user_mcp_servers').select('id').eq('id', serverId).eq('user_id', context.ownerId).maybeSingle()
+              : { data: null }
+            if (!own) {
+              output = { status: 'mcp_server_not_yours', tool: step.tool }
+              break
+            }
           }
           const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://0ncore.com'
           const r = await fetch(`${baseUrl}/api/mcp/execute`, {
@@ -609,7 +610,7 @@ ${prevOutputs || 'No previous steps executed yet.'}`
             .eq('id', switchId)
             .maybeSingle()
 
-          if (!sw) {
+          if (!sw || !context.ownerId || sw.user_id !== context.ownerId) {
             output = { status: 'switch_not_found', switchId }
             break
           }
@@ -689,41 +690,26 @@ export async function POST(req: Request) {
   // Internal-trusted bypass for server-to-server calls (CRM webhook → this
   // route, scheduler → this route, etc). Caller proves it's our own server
   // by passing INTERNAL_DISPATCH_SECRET in the x-internal-secret header.
-  const internalSecret = process.env.INTERNAL_DISPATCH_SECRET
-  const headerSecret = req.headers.get('x-internal-secret') || ''
-  const internal = internalSecret && headerSecret && headerSecret === internalSecret
+  const internal = headerSecretMatches(req, 'x-internal-secret', 'INTERNAL_DISPATCH_SECRET')
 
   let userId: string | null = null
-  let locationId: string | null = null
-
   if (internal) {
-    // Trusted internal call. Body must include user_id (the workflow owner)
-    // — we read crm_location_id from their profile.
+    // Trusted internal call. Body must include user_id (the workflow owner).
     const peek = (await req.clone().json().catch(() => ({}))) as { user_id?: string }
     if (!peek.user_id) {
       return Response.json({ error: 'internal call requires user_id in body' }, { status: 400 })
     }
     userId = peek.user_id
-    const supabaseAdmin = await createClient()
-    const { data: profile } = await supabaseAdmin
-      .from('profiles')
-      .select('crm_location_id')
-      .eq('id', userId)
-      .single()
-    locationId = profile?.crm_location_id ?? null
   } else {
     const supabase = await createClient()
     const user = (await supabase.auth.getSession()).data.session?.user ?? null
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 })
     userId = user.id
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('crm_location_id')
-      .eq('id', user.id)
-      .single()
-    locationId = profile?.crm_location_id ?? null
   }
-
+  // The location comes from the shared resolver, which refuses the house
+  // locations to anyone who is not an admin (2026-12-13).
+  const resolved = await resolveUserLocation({ userId })
+  const locationId: string | null = 'locationId' in resolved ? resolved.locationId : null
   if (!locationId) {
     return Response.json({ error: 'No CRM location provisioned. Go to Settings to set up your account.' }, { status: 403 })
   }
@@ -743,6 +729,7 @@ export async function POST(req: Request) {
     trigger: triggerData || {},
     outputs: {} as Record<string, unknown>,
     variables: workflow.variables || {},
+    ownerId: userId,
   }
 
   const startTime = Date.now()

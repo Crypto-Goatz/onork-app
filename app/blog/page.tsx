@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getPublishedPosts, getCategories } from '@/lib/blog/data'
+import { withoutDuplicates } from '@/lib/blog-dedupe'
 
 export const metadata: Metadata = {
-  title: 'Blog — 0nCore AI Platform',
+  // Absolute: the layout template would otherwise append a second " · 0nCore".
+  title: { absolute: 'Blog — 0nCore AI Platform' },
   description: 'Insights on AI automation, CRM strategy, SEO, HIPAA compliance, SaaS building, and the MCP ecosystem. New articles daily.',
   openGraph: { title: '0nCore Blog', description: 'AI automation insights, CRM strategy, and SaaS building guides.', url: 'https://www.0ncore.com/blog' },
   alternates: { canonical: 'https://www.0ncore.com/blog' },
@@ -12,7 +14,13 @@ export const metadata: Metadata = {
 export const revalidate = 3600
 
 export default async function BlogPage() {
-  const [cats, posts] = await Promise.all([getCategories(), getPublishedPosts()])
+  const [allCats, allPosts] = await Promise.all([getCategories(), getPublishedPosts()])
+  // Duplicates 308 to their keeper (lib/blog-dedupe.json), so they are neither
+  // linked nor counted here.
+  const posts = withoutDuplicates(allPosts)
+  const cats = allCats
+    .map(c => ({ ...c, count: posts.filter(p => p.categorySlug === c.slug).length }))
+    .filter(c => c.count > 0)
   const recent = posts.slice(0, 6)
 
   return (
@@ -23,7 +31,7 @@ export default async function BlogPage() {
       }) }} />
 
       {/* Nav */}
-      <nav style={{ position: 'sticky', top: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'clamp(10px, 2vw, 14px) clamp(16px, 4vw, 32px)', background: 'rgba(2,8,16,0.85)', backdropFilter: 'blur(16px)', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+      <nav style={{ position: 'sticky', top: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'clamp(10px, 2vw, 14px) clamp(16px, 4vw, 32px)', background: 'rgba(2,8,16,0.96)', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
         <Link href="/" style={{ textDecoration: 'none' }}><img src="/brand/0ncore-logo-dark.png" alt="0nCore" style={{ height: 28, objectFit: 'contain' }} /></Link>
         <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
           <Link href="/use-cases" style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', textDecoration: 'none' }}>Use Cases</Link>
@@ -58,7 +66,7 @@ export default async function BlogPage() {
               <div style={{
                 padding: '20px 24px', borderRadius: 16,
                 background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.08)',
-                backdropFilter: 'blur(12px)', transition: 'border-color 0.2s',
+                transition: 'border-color 0.2s',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                   <h3 style={{ fontSize: 15, fontWeight: 700 }}>{cat.name}</h3>
@@ -83,7 +91,6 @@ export default async function BlogPage() {
                 <article style={{
                   padding: 24, borderRadius: 16, height: '100%',
                   background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.08)',
-                  backdropFilter: 'blur(12px)',
                   display: 'flex', flexDirection: 'column',
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>

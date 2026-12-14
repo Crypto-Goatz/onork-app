@@ -25,6 +25,8 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { verifyCrmRequest, describeRefusal } from '@/lib/crm/webhook-signature'
+import { isOurCrmApp, ourCrmAppIds } from '@/lib/crm-apps'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -67,9 +69,13 @@ const admin = createClient(
 )
 
 export async function POST(req: NextRequest) {
+  // Raw bytes first: the signature is over exactly what arrived, so the body
+  // must not be parsed and re-serialised before it is verified.
+  const rawBytes = Buffer.from(await req.arrayBuffer())
+
   let body: Record<string, unknown> = {}
   try {
-    body = await req.json()
+    body = JSON.parse(rawBytes.toString('utf8'))
   } catch {
     // Malformed → accept-and-drop. The CRM should not retry on a 200.
     return NextResponse.json({ received: true, dropped: true, reason: 'invalid_json' })
@@ -80,28 +86,84 @@ export async function POST(req: NextRequest) {
   // ── Whitelist gate ────────────────────────────────────────────────
   // If the event isn't actively wired, return 200 immediately. No DB write.
   // No log. The function exits in <50ms. CRM sees success and never retries.
+  // (Not verified either: nothing is done with it, so who sent it is moot,
+  // and a fast drop is the whole point of this gate.)
   if (!HANDLED.has(eventType)) {
     return NextResponse.json({ received: true, dropped: true, event: eventType })
   }
 
-  // ── Below here only runs for events we explicitly opted into ─────
+  // ── Signature gate — only for events we ACT on ───────────────────
+  // Everything below writes: an UNINSTALL nulls a location's tokens and
+  // detaches it from its owner's profile. Until 2026-12-12 this ran on any
+  // unsigned POST that named a locationId. The CRM signs every webhook
+  // (Ed25519, the signature header); the vendor's rule is to reject when no
+  // published key verifies, and that is the rule here.
+  //
+  // Refused events are NOT queued, so after a deploy the proof that genuine
+  // events still verify is simple: new rows keep landing in
+  // webhook_events_queue WITH signature_key_id set (the key that verified
+  // them), and no "[crm-webhook] refused" line appears.
+  const sig = verifyCrmRequest(req.headers, rawBytes)
+  if (!sig.ok) {
+    console.error(`[crm-webhook] refused ${eventType} (${sig.reason}: ${sig.detail}) | ${describeRefusal(req.headers, rawBytes.length)}`)
+    return NextResponse.json({ received: false, error: 'Invalid signature', reason: sig.reason }, { status: 401 })
+  }
+
+  // ── App gate — a valid signature is not "for us" ─────────────────
+  // The CRM signs EVERY app's webhooks with one platform key, so the
+  // signature proves the CRM sent these bytes, not that they were meant for
+  // one of our apps. Another developer's app on the same location can re-POST
+  // its own signed UNINSTALL here and it verifies. appId is inside the signed
+  // body, so checking it is what binds the event to us. Foreign and retired
+  // apps get a 200 drop (a non-2xx would only make the CRM retry it 12 times).
+  const appId = String(body.appId || body.app_id || '')
+  if (!isOurCrmApp(appId)) {
+    console.warn(`[crm-webhook] dropped ${eventType} for app ${appId || '(none)'} — not one of ours (key=${sig.keyId})`)
+    return NextResponse.json({ received: true, dropped: true, reason: 'foreign_app' })
+  }
+
+  // ── Replay gate — every genuine event carries a webhookId ─────────
+  // The guide: "Store webhook IDs to prevent duplicate processing." All 174
+  // genuine rows in webhook_events_queue (measured 2026-12-12) carry one, so a
+  // signed body without it is not a shape the CRM sends. Refuse it loudly.
+  const webhookId = String(body.webhookId || '')
+  if (!webhookId) {
+    console.error(`[crm-webhook] refused ${eventType} for app ${appId}: signed but no webhookId`)
+    return NextResponse.json({ received: false, error: 'Missing webhookId', reason: 'no-webhook-id' }, { status: 400 })
+  }
+
+  console.log(`[crm-signature] verified webhooks/crm ${eventType} app=${appId} key=${sig.keyId}`)
+
+  // ── Below here only runs for verified events we explicitly opted into ─
   const locationId = String(body.locationId || body.location_id || '')
   const companyId = String(body.companyId || body.company_id || '')
-  const appId = String(body.appId || body.app_id || '')
 
-  // Always queue for audit / replay
-  try {
-    await admin.from('webhook_events_queue').insert({
-      source: 'crm',
-      event_type: eventType,
-      location_id: locationId || null,
-      payload: body,
-    })
-  } catch (err) {
-    console.error('[crm-webhook] enqueue failed:', err instanceof Error ? err.message : err)
+  // QUEUE FIRST, AND THE QUEUE IS THE DEDUPE. A partial unique index on
+  // (appId, webhookId) for source='crm' (supabase/migrations/20261213000957_crm_webhook_dedupe_and_signature_key.sql)
+  // makes a second delivery of the same event — a CRM retry, or a captured
+  // body replayed later — fail the insert with 23505, and then NOTHING below
+  // runs. Handlers only run when this row was written: an insert error we
+  // cannot classify answers 503 so the CRM retries (safe now: the retry is
+  // deduped), instead of acting on an event we have no record of.
+  const { error: enqueueErr } = await admin.from('webhook_events_queue').insert({
+    source: 'crm',
+    event_type: eventType,
+    location_id: locationId || null,
+    payload: body,
+    signature_key_id: sig.keyId,
+  })
+  if (enqueueErr) {
+    if (enqueueErr.code === '23505') {
+      return NextResponse.json({ received: true, duplicate: true, event: eventType })
+    }
+    console.error(`[crm-webhook] enqueue failed for ${eventType} ${webhookId}: ${enqueueErr.code || ''} ${enqueueErr.message}`)
+    return NextResponse.json({ received: false, error: 'Could not record the event', reason: 'enqueue_failed' }, { status: 503 })
   }
 
   // ── Inline lifecycle handlers — low volume, no fan-out, safe to run sync ──
+  // EVERY write is scoped to (location_id, app_id). crm_installations holds one
+  // row per app per location, and the same location can have several of our
+  // apps installed; an event for one app must never touch another app's row.
   try {
     const normalized = eventType.toLowerCase()
     if (normalized === 'install' || normalized === 'app.installation') {
@@ -111,7 +173,7 @@ export async function POST(req: NextRequest) {
         await admin.from('crm_installations')
           .update({ status: 'active', last_health_check: new Date().toISOString() })
           .eq('location_id', locationId)
-          .eq('app_id', appId || process.env.CRM_MARKETPLACE_APP_ID || '69c762225a31e1cd2f28dd4c')
+          .eq('app_id', appId)
       }
     } else if (normalized === 'uninstall' || normalized === 'app.uninstall') {
       // Hard requirement for a public marketplace app — clean up when a
@@ -131,22 +193,19 @@ export async function POST(req: NextRequest) {
           .eq('crm_location_id', locationId)
           .maybeSingle()
 
-        try {
-          await admin.from('crm_uninstall_feedback').insert({
-            location_id: locationId,
-            company_id: companyId || null,
-            user_id: profileRow?.id || null,
-            app_id: appId || null,
-            reason,
-            details,
-            feedback_payload: feedback,
-            raw_event_payload: body,
-          })
-        } catch (fbErr) {
-          console.error('[crm-webhook] uninstall feedback insert failed:', fbErr instanceof Error ? fbErr.message : fbErr)
-        }
+        const { error: fbErr } = await admin.from('crm_uninstall_feedback').insert({
+          location_id: locationId,
+          company_id: companyId || null,
+          user_id: profileRow?.id || null,
+          app_id: appId,
+          reason,
+          details,
+          feedback_payload: feedback,
+          raw_event_payload: body,
+        })
+        if (fbErr) console.error('[crm-webhook] uninstall feedback insert failed:', fbErr.message)
 
-        await admin.from('crm_installations')
+        const { error: uninstallErr } = await admin.from('crm_installations')
           .update({
             status: 'uninstalled',
             access_token: null,
@@ -154,26 +213,66 @@ export async function POST(req: NextRequest) {
             last_health_check: new Date().toISOString(),
           })
           .eq('location_id', locationId)
+          .eq('app_id', appId)
+        if (uninstallErr) throw new Error(`uninstall update: ${uninstallErr.message}`)
 
         // Clear the user's crm_location_id pointer so the next /welcome render
-        // shows them the claim-workspace banner instead of a stale dead link.
-        await admin.from('profiles')
-          .update({ crm_location_id: null })
-          .eq('crm_location_id', locationId)
+        // shows them the claim-workspace banner instead of a stale dead link —
+        // but ONLY when none of our apps is still active at this location. Any
+        // of them sets the pointer on install (oauth/callback → ensureIdentity),
+        // so removing one app while another stays must not detach the owner.
+        // If that check cannot be answered, keep the pointer: a stale link is
+        // recoverable, a detached owner is not.
+        const { data: stillActive, error: activeErr } = await admin
+          .from('crm_installations')
+          .select('id')
+          .eq('location_id', locationId)
+          .eq('status', 'active')
+          .in('app_id', [...ourCrmAppIds()])
+          .limit(1)
+        if (activeErr) {
+          console.error(`[crm-webhook] kept crm_location_id for ${locationId}: could not check remaining installs (${activeErr.message})`)
+        } else if (!stillActive || stillActive.length === 0) {
+          await admin.from('profiles')
+            .update({ crm_location_id: null })
+            .eq('crm_location_id', locationId)
+        }
       }
     } else if (normalized === 'locationupdate' || normalized === 'location.update') {
-      // Sub-location renamed / branding changed. Update our metadata cache.
+      // Sub-location renamed / branding changed. MERGE into the metadata cache.
+      // This used to REPLACE metadata with { last_location_update_at,
+      // ...body.location } — and real LocationUpdate payloads have no
+      // `location` key (they carry id, locationId, name, email, …), so every
+      // event wiped the row's metadata down to one timestamp, taking
+      // archived_reason / unrecoverable_reason / can_refresh with it (13 rows
+      // of app 69c76222 measured that way on 2026-12-12).
       if (locationId) {
-        await admin.from('crm_installations')
-          .update({
-            metadata: { last_location_update_at: new Date().toISOString(), ...((body.location || {}) as Record<string, unknown>) },
-          })
+        const { data: row, error: readErr } = await admin
+          .from('crm_installations')
+          .select('id, metadata')
           .eq('location_id', locationId)
+          .eq('app_id', appId)
+          .maybeSingle()
+        if (readErr) throw new Error(`location update read: ${readErr.message}`)
+        if (row) {
+          const existing = (row.metadata && typeof row.metadata === 'object' ? row.metadata : {}) as Record<string, unknown>
+          const name = typeof body.name === 'string' ? body.name : undefined
+          await admin.from('crm_installations')
+            .update({
+              metadata: {
+                ...existing,
+                last_location_update_at: new Date().toISOString(),
+                ...(name ? { location_name: name } : {}),
+              },
+            })
+            .eq('id', row.id)
+        }
       }
     }
   } catch (err) {
     console.error(`[crm-webhook] ${eventType} handler failed:`, err instanceof Error ? err.message : err)
-    // Still return 200 — we logged + queued; don't let CRM retry-storm us
+    // Still return 200 — the event is queued (webhook_events_queue) for
+    // inspection, and a retry would now be deduped anyway.
   }
 
   return NextResponse.json({ received: true, queued: true, event: eventType, companyId: companyId || undefined })

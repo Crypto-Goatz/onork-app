@@ -17,6 +17,7 @@
  *   }
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { callbackSecretValid } from '@/lib/automations/callback-secret'
 import { createClient } from '@supabase/supabase-js'
 
 export const runtime = 'nodejs'
@@ -45,17 +46,18 @@ interface CallbackBody {
 
 export async function POST(req: NextRequest) {
   // 1. Auth
-  const expected = process.env.FLOW_CALLBACK_SECRET || process.env.INTERNAL_DISPATCH_SECRET || ''
   const got = req.headers.get('x-flow-callback-secret') || ''
-  if (!expected || got !== expected) {
-    return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 })
-  }
+  if (!got) return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 })
 
   let body: CallbackBody
   try {
     body = await req.json()
   } catch {
     return NextResponse.json({ ok: false, error: 'invalid JSON' }, { status: 400 })
+  }
+  // The secret is per automation (2026-12-13).
+  if (!callbackSecretValid(got, String(body?.workflow_id || ''))) {
+    return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401 })
   }
 
   const capabilityId = body.capability_id

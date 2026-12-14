@@ -15,6 +15,7 @@
  *   7. Return the order id + pdf url
  */
 
+import { safeEqual } from '@/lib/security/guards'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { buildHipaaPdf } from '@/lib/hipaa/pdf'
@@ -40,7 +41,7 @@ function admin() {
 
 export async function POST(req: NextRequest) {
   const wh = req.headers.get('x-hipaa-webhook-secret') || ''
-  if (!WEBHOOK_SECRET || wh !== WEBHOOK_SECRET) {
+  if (!WEBHOOK_SECRET || !safeEqual(wh, WEBHOOK_SECRET)) {
     return NextResponse.json({ error: 'unauthorised' }, { status: 401 })
   }
 

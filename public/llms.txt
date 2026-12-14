@@ -1,120 +1,116 @@
-# 0nCore — The AI Business Operating System
+# 0nCore
 
-> Customer portal for 0nMCP. The dashboards, agents, automations, the LinkedIn bot, the HIPAA scanner, and 245 CRM tools — all powered by 0nMCP.
+> 0nCore (as of 2026-12-12) is an AI command centre for agencies, made by RocketOpp LLC. It works inside the CRM account an agency already has: the agency says in one sentence what it wants done across its client accounts, and 0nCore plans the work per client, prices it, and runs it only after the agency approves, leaving a receipt against each client. A free 0nCore account includes the 0nCore app inside the CRM you already use, the AI command layer, and 0n3 and 0nTask connected. It does not include a CRM account of your own; that comes only with a paid plan, and plans and prices are published on https://www.0ncore.com/pricing.
 
-**Product:** 0nCore (0ncore.com)
-**Vendor:** RocketOpp LLC
-**Stack:** Next.js 16.1.6 · React 19.2.4 · Supabase · Stripe · Anthropic + Groq · 0nMCP v4.5.1
+Last verified 2026-12-13.
 
-## What it is
+- Site: https://www.0ncore.com
+- Sitemap: https://www.0ncore.com/sitemap.xml
+- Pricing: https://www.0ncore.com/pricing. One price list, the same on https://0n3.app/pricing (verified 2026-12-13):
+  - Free, $0: the 0n3 app, its AI and 0nTask, on a CRM the person already has. Does not include a CRM account.
+  - Pro, $97/month: the person's own CRM account with 0n3 installed; 2,500 actions a month.
+  - Agency, $297/month or $2,970/year: 10,000 actions a month and 0nTask team seats.
+  - Enterprise, $497/month or $4,970/year: 25,000 actions a month; AI-built client apps (Enterprise only).
+  Pro, Agency and Enterprise are sold through the CRM's own checkout at https://www.0ncore.com/checkout.
+- Create an account: https://www.0ncore.com/signup
+- Maker: RocketOpp LLC
+- Contact: https://www.0ncore.com/contact
 
-0nCore is the front-end to [0nMCP](https://www.npmjs.com/package/0nmcp) — the open-source 1,554-tool AI orchestrator. Where 0nMCP gives developers an MCP server, 0nCore gives operators, agencies, and small businesses a polished SaaS dashboard backed by the same engine.
+## Key pages
 
-## Live features
+- [Home](https://www.0ncore.com/): what 0nCore is and how one instruction becomes a step per client account
+- [For agencies](https://www.0ncore.com/agencies): what it can do in a client account, how each capability is delivered, and what agencies ask before connecting one
+- [Agency dashboard guide](https://www.0ncore.com/ghl-agency-dashboard): what the agency dashboard in the CRM shows, where it stops, and the ways to see every client account at once
+- [Connect 0n3](https://www.0ncore.com/guides/connect-0n3): sign in to 0n3 with your 0nCore account and add it to Claude
+- [Connect 0nTask](https://www.0ncore.com/guides/connect-0ntask): sign in to 0nTask with your 0nCore account and let Claude work your task list
+- [Walkthrough](https://www.0ncore.com/0nagent): the product running, start to finish
+- [Security](https://www.0ncore.com/security): how client data and credentials are handled
+- [Course builder](https://www.0ncore.com/course-builder) and [its documentation](https://www.0ncore.com/docs/course-builder)
+- [Pricing](https://www.0ncore.com/pricing)
 
-### 0nLinkedIn — AI LinkedIn growth bot
-Sales page + bot dashboard + Chrome extension feature. VPIS scoring (Velocity / Patterns / Intelligence / Signals), BE writing style enforcement, K-Social Intelligence Layer for algorithm modeling.
+## Agency dashboard guide
 
-### CRM platform (245 tools)
-Full leadconnectorhq.com integration. Contacts, calendars, opportunities, invoices, social, custom objects, payments — all reachable from the dashboard or via natural-language AI chat.
+**Answer:** An agency dashboard is one screen for every client account an agency runs. The CRM's own agency dashboard is a revenue report in Agency View with three tabs, Summary, SaaS and Reselling, covering revenue, MRR, customers and reselling margin across the agency's client accounts. Its tabs report money, not leads, pipeline or appointments. The guide covers how to open it, what each tab shows, the native features that go further, and the ways to get a view across every client account, including 0nCore, an app that works inside the CRM account the agency already has.
 
-### HIPAA Scanner v2
-**63 baseline checks** + **6 software supply chain checks** (via Spectra Assure / secure.software integration). 4 tiers:
+**Page:** https://www.0ncore.com/ghl-agency-dashboard
 
-| Tier | Price | Output |
-|------|-------|--------|
-| 1 | $149 | AI Readiness Report |
-| 2 | $399 | Full Compliance Report |
-| 3 | $499 | Premium Audit + Booking |
-| 4 | $899 | Full Concierge + Live Walkthrough |
+| Section | What it answers |
+|---|---|
+| At a glance | Where the agency dashboard is, who sees it, its tabs and what it leaves out |
+| How to open it | The path from Agency View to each tab |
+| Agency vs client account | How the agency dashboard differs from a client account's own dashboard |
+| Ways to a cross-account view | The approaches agencies use, side by side, with no ranking |
+| Access and removal | What 0nCore gets access to, and how to remove it |
 
-Magic-link auth for report access. Reports stored 6 years per 164.316(b).
+- Facts about the CRM's dashboard were last verified 2026-12-12 against the vendor's own help articles (modified 2026-12-08). The page lists its sources with their dates.
+- 0nCore is an independent app by RocketOpp LLC, not affiliated with or endorsed by the CRM vendor.
 
-### Chrome extension
-v4.0.0, manifest v3, 186 files. Injects AI command palette into LinkedIn, Twitter/X, Reddit, Dev.to, ProductHunt, GitHub, Medium, YouTube. Multi-AI Council (Claude / GPT / Gemini / Grok). Voice-trained content generation.
+## Connect 0nCore to 0n3 and Claude
 
-### WordPress theme + plugin downloads
-v1.0.0 of the OnPress + WP-SXO plugin family for WordPress site automation.
+**Answer:** 0nCore and 0n3 use the same sign-in. Open 0n3.app/install, sign in with the email and password you use for 0nCore, then add 0n3 to Claude as a custom connector at https://0n3.app/mcp, press Connect and allow it on 0n3. Ask Claude "whoami" to check that it works.
 
-### Multi-channel automation
-Email (Resend) + LinkedIn (custom bot) + WordPress (REST) + SMS (Twilio) + Voice (HeyGen agent).
+**Page:** https://www.0ncore.com/guides/connect-0n3
 
-### Migration tool
-"Coming from X?" with 8 platform importers — bring your existing automations from Make, Zapier, n8n, Pabbly, Cursor, Windsurf, Claude Desktop, and OpenAI configs.
+| Step | What you do |
+|---|---|
+| 1 | Open the 0n3 install page (0n3.app/install, Guided setup) |
+| 2 | Sign in with your 0nCore email and password |
+| 3 | Pick Claude |
+| 4 | Add 0n3 as a custom connector in Claude: `https://0n3.app/mcp` |
+| 5 | Press Connect, then allow it on 0n3 |
+| 6 | Ask Claude "whoami" |
+| 7 | Press Check now on the install page |
+| 8 | Add your first app |
 
-## Pricing tiers (Stripe metered billing on top)
+- Your account is matched on your email address, so sign in with the email you use for 0nCore.
+- On a Claude Team or Enterprise plan, an Owner adds custom connectors for the whole organization; members then press Connect.
+- Claude Code: `claude mcp add --transport http --scope user 0n3 https://0n3.app/mcp --header "Authorization: Bearer <your key>"`
 
-| Tier | Price | Stripe Price ID |
-|------|-------|-----------------|
-| Free | $0 | — |
-| Supporter | $9/mo | `price_1T1rY5HThmAuKVQMEvWdsvcy` |
-| Builder | $19/mo | `price_1T1rYYHThmAuKVQMZIOi4kdq` |
-| Enterprise | Custom | `price_1T1rYiHThmAuKVQMsUKlhrSq` |
-| Metered execution | $0.10 / run | `price_1Sz5jVHThmAuKVQMtSPKsNsS` |
+## Connect 0nTask to 0nCore and Claude
 
-## Architecture
+**Answer:** 0nTask is the AI task board at app.0ntask.com. Press Sign in with 0n3 there and use your 0nCore account, make a 0nTask key under Settings, then Your AI, and add 0nTask to Claude as a custom connector at https://app.0ntask.com/api/v1/mcp. Claude can then pick up the tasks you hand it, do them and report back.
 
-- **129 pages, 235 API routes** (full SaaS dashboard)
-- **CRM Agent Studio** integration via `CRM_AGENT_STUDIO_AGENT_ID=ac910cf1-7f20-48c3-915a-6df4847116ff`
-- **K-layer AI** — 6 personas, 3 security levels, 7 K-layer crews (0nAI, 0nSocial, 0nBrand, 0nIntel, 0nSales, 0nComm, Web0n)
-- **Database** — Supabase `pwujhhmlrtxjmjzyttwn` (shared with 0nmcp.com + marketplace + verifiedsxo)
-- **Voice** — HeyGen avatar `9a160c504b8045a1b387e08e6d2918e1`, voice agent `d01e99a1-ed3f-4f24-b4d8-407009a165a7`
+**Page:** https://www.0ncore.com/guides/connect-0ntask
 
-## Important Pages
+| Step | What you do |
+|---|---|
+| 1 | Open app.0ntask.com and press Sign in with 0n3 |
+| 2 | Allow 0nTask on the 0n3 page |
+| 3 | Go through the welcome screens |
+| 4 | Open Settings, then Your AI |
+| 5 | Make a key for Claude |
+| 6 | Add 0nTask as a custom connector in Claude: `https://app.0ntask.com/api/v1/mcp` |
+| 7 | Add the 0nTask skill to Claude |
+| 8 | Hand Claude a task and say "work my 0nTask queue" |
 
-- / — Landing
-- /platform — Platform overview
-- /pricing — Tier comparison
-- /connections — Service connection wizard
-- /request — Request a feature/integration
-- /hipaa — HIPAA Scanner v2 + 4 tiers
-- /launch-party — Launch event landing
-- /login, /signup — Auth
+- 0nTask matches you on your email address. The first time, it creates your 0nTask account; after that, it opens the same one.
+- The 0nTask key starts with `0nt_live_` and belongs to your 0nTask account. Revoking it stops only what uses it.
+- Claude Code: `claude mcp add --transport http 0ntask https://app.0ntask.com/api/v1/mcp --header "Authorization: Bearer <your 0nTask key>"`
 
-## Sitemap
+## AI course builder
 
-https://0ncore.com/sitemap.xml
-
-## Related
-
-- [0nMCP npm package](https://www.npmjs.com/package/0nmcp) — the engine
-- [0nmcp.com](https://0nmcp.com) — marketing + community
-- [marketplace.rocketclients.com](https://marketplace.rocketclients.com) — pay-per-execution marketplace
-
-## Contact
-
-mike@rocketopp.com — RocketOpp LLC
-
-## AI Course Builder for GoHighLevel
-
-**Answer:** An AI generated course in GoHighLevel is a complete membership course — modules, lessons, quizzes and resources — written by AI and published straight into a sub-account instead of typed in by hand. 0nCORE generates one from a single sentence in under five minutes.
+**Answer:** The 0nCore course builder turns a one-sentence description into a membership course (modules, lessons, and a five-question quiz per lesson) and publishes it into a client account in the CRM, where it can be edited and priced like a course built by hand.
 
 **Page:** https://www.0ncore.com/course-builder
 
-| Step | What happens | Time |
-|------|--------------|------|
-| Outline | Modules + lessons proposed for approval | Seconds |
-| Generate | Every lesson written in parallel, 1,000–2,000 words each, 5-question quiz | 2–4 min |
-| Publish | Lands in the GoHighLevel course system, priced and sellable | Seconds |
+| Step | What happens |
+|------|--------------|
+| Describe | One sentence about the course |
+| Approve outline | Modules and lessons are proposed for your approval before any lesson is written |
+| Write | Each lesson is written in full, with a five-question quiz |
+| Publish | The course is saved into the client account's course area |
 
-- Cost: included with 0nCORE. First client account free, then $5/client/month. No per-course or per-lesson fee.
+- Price: see https://www.0ncore.com/pricing
 - Workflow actions: `oncore_enroll_student`, `oncore_mark_complete`
 - Workflow triggers: `oncore_course_completed`, `oncore_module_completed`, `oncore_student_stalled`
-- Publishing requires a sub-account key. An agency token lists sub-accounts but cannot write inside one.
 
 ## 0n Course Builder — app documentation
 
-**Answer:** 0n Course Builder is a marketplace app that turns a one-sentence description into a complete, ready-to-sell course inside your own account — outline, full lesson bodies and a five-question quiz per lesson — published natively where you can edit and price it like a course you built by hand.
+**Answer:** 0n Course Builder is a marketplace app that turns a one-sentence description into a complete course inside your own account (outline, full lesson bodies and a five-question quiz per lesson), published natively so you can edit and price it like a course you built by hand.
 
 **Page:** https://www.0ncore.com/docs/course-builder
 
-| Permission | Access | Why |
-|---|---|---|
-| Write courses | Write | Saves the finished course into your account's course area |
-| Read location | Read only | Identifies which sub-account the app was opened from |
-
-- It requests exactly two permissions. It does NOT read contacts, conversations, calendars, payments, opportunities or workflows.
-- No separate signup and no second login — it authenticates through the account it is installed in.
-- Nothing is written to the account until the user presses Publish. The outline is an approval gate.
-- Uninstalling leaves published courses in place; they belong to the account.
-- Built and supported by RocketOpp LLC, Pennsylvania, USA. mike@rocketopp.com · +1-878-888-1230.
+- The permissions it requests, and why each one is needed, are listed on the page.
+- No separate signup and no second login: it opens from the account it is installed in.
+- The outline is an approval gate: lessons are written only after you approve it.
+- Built and supported by RocketOpp LLC. Support: https://www.0ncore.com/support

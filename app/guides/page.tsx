@@ -2,6 +2,15 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowRight, BookOpen, Clock, DollarSign, Sparkles } from 'lucide-react'
 import { GUIDES } from '@/lib/guides/registry'
+import { CONNECT_0N3, CONNECT_0NTASK } from '@/lib/guides/connect'
+
+/**
+ * The setup walkthroughs are static routes (app/guides/connect-*), not entries
+ * in the Build With 0n registry, so they are listed here from their own data.
+ * Without this the guides' breadcrumb parent and their "All guides" card led
+ * to an index that did not mention them.
+ */
+const SETUP_GUIDES = [CONNECT_0N3, CONNECT_0NTASK]
 import AnimatedGrid from '@/components/animated-grid'
 
 export const metadata: Metadata = {
@@ -12,6 +21,7 @@ export const metadata: Metadata = {
     description: 'Real products. Built live. Documented step by step. Your turn.',
     url: 'https://www.0ncore.com/guides',
   },
+  alternates: { canonical: 'https://www.0ncore.com/guides' },
 }
 
 export const dynamic = 'force-static'
@@ -66,7 +76,28 @@ export default function GuidesPage() {
           </p>
         </div>
 
+        {/* Setup guides */}
+        <section aria-labelledby="setup-guides" className="mb-16">
+          <h2 id="setup-guides" className="mb-5 text-2xl font-bold">Setup guides</h2>
+          <div className="grid gap-4 md:grid-cols-2">
+            {SETUP_GUIDES.map((g) => (
+              <Link
+                key={g.slug}
+                href={`/guides/${g.slug}`}
+                className="group block rounded-xl border border-white/[0.06] bg-white/[0.02] p-6 transition-colors hover:border-[#7ed957]/40"
+              >
+                <h3 className="mb-2 text-xl font-bold leading-tight">{g.title}</h3>
+                <p className="mb-5 text-sm leading-relaxed text-white/65">{g.description}</p>
+                <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#7ed957]">
+                  Read guide <ArrowRight className="h-4 w-4" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+
         {/* Guide cards */}
+        <h2 className="mb-5 text-2xl font-bold">Build With 0n</h2>
         <div className="grid gap-4 md:grid-cols-2">
           {GUIDES.map(g => {
             const isClickable = g.status === 'live'

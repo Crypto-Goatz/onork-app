@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
+import { flowBelongsToWorkflow } from '@/lib/automations/workflow-scope'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -41,6 +42,13 @@ export async function GET(
     .maybeSingle()
 
   if (!workflow || workflow.user_id !== user.id) {
+    return NextResponse.json({ error: 'Workflow not found' }, { status: 404 })
+  }
+
+  // The flow must be this automation's own (its slug is derived from the id
+  // at activation) or one its owner owns by email; a slug typed into the row
+  // names someone else's (2026-12-13, lib/automations/workflow-scope.ts).
+  if (workflow.flow_slug && !(await flowBelongsToWorkflow(workflow))) {
     return NextResponse.json({ error: 'Workflow not found' }, { status: 404 })
   }
 
@@ -100,6 +108,13 @@ export async function GET(
       .in('enrollment_id', enrollmentIds)
       .order('step_index', { ascending: true })
 
+    // Step params can carry request headers (callback secrets): never returned.
+    for (const st of steps || []) {
+      const pr = (st as { params?: unknown }).params
+      if (pr && typeof pr === 'object' && 'headers' in (pr as Record<string, unknown>)) {
+        (st as { params: Record<string, unknown> }).params = { ...(pr as Record<string, unknown>), headers: undefined }
+      }
+    }
     stepsByEnrollment = (steps || []).reduce((map, step) => {
       const list = map.get(step.enrollment_id) || []
       list.push(step)

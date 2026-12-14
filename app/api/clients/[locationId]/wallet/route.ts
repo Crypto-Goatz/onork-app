@@ -57,6 +57,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ locationId: st
   const r = await resolveClient(locationId, req)
   if (!r.ok) return NextResponse.json({ error: r.message }, { status: STATUS[r.reason] ?? 400 })
 
+  // No card is charged yet, so an unpaid top-up is the owner's test tool only
+  // (2026-12-13): credits that nobody paid for must not be mintable by customers.
+  if (!r.viewer.isOwner) return NextResponse.json({ error: 'Adding credits needs a card payment, which is not available yet.' }, { status: 501 })
   let body: { cents?: unknown; ref?: unknown } = {}
   try { body = await req.json() } catch { /* an empty body is caught by the amount check below */ }
 

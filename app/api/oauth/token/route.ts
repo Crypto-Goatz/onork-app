@@ -1,3 +1,4 @@
+import { safeEqual } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'crypto'
 
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
     { id: process.env.CRM_EXTERNAL_AUTH_CLIENT_ID, secret: process.env.CRM_EXTERNAL_AUTH_CLIENT_SECRET },
   ]
 
-  const isValid = validClients.some(c => c.id && c.secret && clientId === c.id && clientSecret === c.secret)
+  const isValid = validClients.some(c => c.id && c.secret && clientId === c.id && safeEqual(clientSecret, c.secret))
   if (!isValid) {
     return NextResponse.json({ error: 'invalid_client' }, { status: 401 })
   }

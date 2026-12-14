@@ -20,11 +20,23 @@
  * commits. Paths it cannot date KEEP the committed value rather than being reset —
  * and the run prints how many of each, because a fallback nobody can see is how a
  * stale sitemap goes unnoticed for a year.
+ *
+ * SHALLOW CLONES LIE, NOT JUST OMIT (measured 2026-12-12). The oldest commit in a
+ * shallow checkout has no parent in the clone, so `git log` shows it ADDING every
+ * file that existed at that point. On the deploy Action's default depth-1 checkout
+ * that commit is HEAD, so every static page was "last modified" at the deploy
+ * commit — and the Vercel-side fallback build, which has no .git, kept that
+ * rewritten manifest from the upload: 114 of 180 sitemap lastmod values were one
+ * timestamp (deploy run 48911902190). Dates that come
+ * only from a shallow-boundary commit are therefore ignored and the committed
+ * value is kept. The deploy workflow now checks out full history as well
+ * (.github/workflows/deploy.yml, fetch-depth: 0); this guard is for every other
+ * place a build runs.
  */
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { join, relative, resolve, isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..')
@@ -51,6 +63,25 @@ function trackedFiles() {
   return files
 }
 
+/**
+ * The commits at the cut of a shallow clone. Their diff is against nothing, so any
+ * date read from them is the cut, not the content. Empty for a full clone.
+ */
+function shallowBoundaries() {
+  const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim()
+  try {
+    if (git('rev-parse', '--is-shallow-repository') !== 'true') return new Set()
+    const file = git('rev-parse', '--git-path', 'shallow')
+    const path = isAbsolute(file) ? file : join(ROOT, file)
+    const hashes = existsSync(path) ? readFileSync(path, 'utf8').split('\n').map(h => h.trim()).filter(Boolean) : []
+    console.log(PREFIX, `shallow clone: ignoring dates from ${hashes.length} boundary commit(s)`)
+    return new Set(hashes)
+  } catch (err) {
+    console.warn(PREFIX, 'could not tell whether this clone is shallow —', err.message.split('\n')[0])
+    return new Set()
+  }
+}
+
 /** path -> ISO date of the newest commit that touched it, from one history walk. */
 function gitLastModified() {
   const dates = new Map()
@@ -58,7 +89,7 @@ function gitLastModified() {
   try {
     out = execFileSync(
       'git',
-      ['log', '--pretty=format:@%cI', '--name-only', '--diff-filter=ACMRT', '--', 'app', 'content', 'lib'],
+      ['log', '--pretty=format:@%H %cI', '--name-only', '--diff-filter=ACMRT', '--', 'app', 'content', 'lib'],
       { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
     )
   } catch (err) {
@@ -67,9 +98,14 @@ function gitLastModified() {
     return dates
   }
 
+  const boundaries = shallowBoundaries()
   let current = null
   for (const line of out.split('\n')) {
-    if (line.startsWith('@')) { current = line.slice(1); continue }
+    if (line.startsWith('@')) {
+      const [hash, date] = line.slice(1).split(' ')
+      current = boundaries.has(hash) ? null : date
+      continue
+    }
     const path = line.trim()
     if (!path || !current) continue
     if (!dates.has(path)) dates.set(path, current) // newest commit wins; history is newest-first

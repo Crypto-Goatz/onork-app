@@ -7,17 +7,21 @@
  * idempotently, until they succeed.
  *
  *  - Family-matched emails are LINKED to their existing location (no new one).
- *  - Everyone else gets a fresh sub-location via provisionSubLocation().
+ *  - Everyone else gets a fresh sub-location via provisionSubLocation() — if
+ *    their plan includes one (lib/provision/crm-account-gate.ts). A refused
+ *    profile has provisioning_started_at cleared, so it is not retried.
  *  - Obvious test/e2e emails are skipped so we don't create junk sub-accounts.
  *  - Batched + time-budgeted to stay under maxDuration; a 3-min backoff stops
  *    us from hammering an account that's mid-provision.
  *
  * Protected by CRON_SECRET. Runs every 2 minutes (vercel.json).
  */
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { provisionSubLocation } from '@/lib/provision'
-import { findFamilyMatch } from '@/lib/family-locations'
+import { confirmedFamilyMatch } from '@/lib/provision/post-signup'
 import { ensureLocationInstall } from '@/lib/crm/location-token'
 
 export const runtime = 'nodejs'
@@ -31,6 +35,8 @@ function admin() {
 }
 
 export async function GET(req: NextRequest) {
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  if (!isCronRequest(req) && !(await verifyAdmin()).ok) return cronUnauthorized()
   const secret = process.env.CRON_SECRET
   if (secret) {
     const auth = req.headers.get('authorization') || ''
@@ -73,7 +79,9 @@ export async function GET(req: NextRequest) {
     await db.from('profiles').update({ provisioning_started_at: new Date().toISOString() }).eq('id', p.id)
 
     // Family-matched → link to existing location instead of creating a new one.
-    const family = findFamilyMatch(p.email || '')
+    // Only for a CONFIRMED auth address: profiles.email is whatever was typed
+    // at sign-up, and a domain match on it is not proof of anything.
+    const family = await confirmedFamilyMatch(p.id)
     if (family?.location.locationId) {
       const loc = family.location.locationId
       await db.from('profiles').update({ crm_location_id: loc, provisioned_at: new Date().toISOString(), provisioning_error: null }).eq('id', p.id)
@@ -84,7 +92,13 @@ export async function GET(req: NextRequest) {
 
     try {
       const r = await provisionSubLocation(p.id)
-      if (r.success && r.locationId) {
+      if (r.skipped) {
+        // Deliberately not provisioned (plan without a CRM account, or a
+        // synthetic account). Clear the stamp so this profile stops being a
+        // candidate every cycle, and write no error: nothing failed.
+        await db.from('profiles').update({ provisioning_started_at: null, provisioning_error: null }).eq('id', p.id)
+        results.push({ id: p.id, ok: false, via: 'not_included', detail: r.errors[0] })
+      } else if (r.success && r.locationId) {
         await db.from('profiles').update({ provisioning_error: null }).eq('id', p.id)
         results.push({ id: p.id, ok: true, via: 'provisioned', detail: r.locationId })
       } else {

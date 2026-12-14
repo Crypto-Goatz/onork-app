@@ -10,6 +10,7 @@
  * Channel: #all-0n (C0AQQ2C00GJ)
  */
 
+import { verifySlack, refused } from '@/lib/security/webhook-verify'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { resolveChannelSession, authenticateChannel } from '@/lib/channel-adapter'
@@ -40,7 +41,9 @@ async function postSlackMessage(channel: string, text: string, threadTs?: string
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json()
+  const raw = await req.text()
+  if (!verifySlack(req.headers, raw)) return refused('slack')
+  const body = JSON.parse(raw || '{}')
 
   // Slack URL verification challenge
   if (body.type === 'url_verification') {

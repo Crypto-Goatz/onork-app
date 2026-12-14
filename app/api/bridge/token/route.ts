@@ -9,6 +9,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { generateToken, listUserTokens, revokeToken, validateToken, extractToken } from '@/lib/0n-token'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { resolveUserLocation, noCrmConnectedResponse } from '@/lib/crm/user-location'
 
 async function resolveUserId(req: NextRequest): Promise<string | null> {
   const token = extractToken(req)
@@ -32,20 +34,23 @@ export async function POST(req: NextRequest) {
     const metadata = body.metadata || {}
     const name: string | undefined = body.name
 
-    // Resolve the user's primary CRM location for this token
-    const supabase = await createServerClient()
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('crm_location_id')
-      .eq('id', userId)
-      .maybeSingle()
-
-    const locationId: string | null = body.locationId || profile?.crm_location_id || null
-    if (!locationId) {
-      return NextResponse.json(
-        { error: 'No CRM location on file. Connect your CRM first, or pass locationId in the request body.' },
-        { status: 400 }
-      )
+    // The location this token is bound to. A named location must be one this
+    // person owns (2026-12-12: it was taken from the body unchecked, so a
+    // token could be minted for the house account); otherwise their own.
+    const named = typeof body.locationId === 'string' ? body.locationId.trim() : ''
+    let locationId: string
+    if (named) {
+      if (!(await canUseLocation(userId, named))) {
+        return NextResponse.json(
+          { error: 'That CRM account is not connected to your 0nCore account.' },
+          { status: 403 }
+        )
+      }
+      locationId = named
+    } else {
+      const loc = await resolveUserLocation({ userId })
+      if ('error' in loc) return noCrmConnectedResponse()
+      locationId = loc.locationId
     }
 
     const token = await generateToken({

@@ -28,6 +28,19 @@ export interface MarketplaceAddon {
   visibility?: 'public' | 'enterprise' | 'owner'
 }
 
+/**
+ * The plan a visitor sees on an add-on: the cheapest plan ON SALE that satisfies the gate (lib/addons/skeleton.ts
+ * PLAN_TO_TIER: starter → starter, professional → pro, unlimited → agency). Starter ($47) is off sale (one ladder,
+ * 2026-12-12), so an add-on gated on it reads "Pro", the lowest plan a new buyer can get that opens it. The gate itself
+ * is unchanged; anyone already on Starter keeps what it opened.
+ */
+export const REQUIRED_PLAN_LABEL: Record<MarketplaceAddon['requiredPlan'], string> = {
+  free: 'Free',
+  starter: 'Pro',
+  professional: 'Pro',
+  unlimited: 'Agency',
+}
+
 export interface MarketplaceCategory {
   slug: string
   name: string

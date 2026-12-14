@@ -43,18 +43,12 @@ export async function POST(req: NextRequest) {
     actorUserId = user?.id ?? null
   }
 
-  if (!actorUserId && body.locationId) {
-    const { data: profile } = await admin()
-      .from('profiles')
-      .select('id')
-      .eq('crm_location_id', body.locationId)
-      .maybeSingle()
-    actorUserId = profile?.id ?? null
-  }
+  // A locationId is not an identity: anyone can read one off a customer's
+  // page. The buyer is a 0n token or a signed-in session, nothing else (2026-12-13).
 
   if (!actorUserId) {
     return NextResponse.json(
-      { error: 'no actor — provide a 0n token, login, or a connected locationId' },
+      { error: 'Sign in to your 0n account to continue.' },
       { status: 401 }
     )
   }

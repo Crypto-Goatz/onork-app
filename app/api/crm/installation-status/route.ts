@@ -8,6 +8,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { checkInstallationHealth } from '@/lib/crm-router'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { resolveUserLocation } from '@/lib/crm/user-location'
 
 export async function GET(req: NextRequest) {
   const supabase = await createServerClient()
@@ -17,14 +19,16 @@ export async function GET(req: NextRequest) {
   // Allow override via ?locationId= for users with multiple locations
   const overrideLocation = req.nextUrl.searchParams.get('locationId')
 
+  // Only a location this person owns (2026-12-12: any id was accepted).
+  if (overrideLocation && !(await canUseLocation(user.id, overrideLocation))) {
+    return NextResponse.json({ error: 'That CRM account is not connected to your 0nCore account.' }, { status: 403 })
+  }
+
   let locationId = overrideLocation
   if (!locationId) {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('crm_location_id')
-      .eq('id', user.id)
-      .maybeSingle()
-    locationId = profile?.crm_location_id ?? null
+    // The one location rule (lib/crm/user-location.ts).
+    const own = await resolveUserLocation({ supabase, userId: user.id })
+    locationId = 'error' in own ? null : own.locationId
   }
 
   if (!locationId) {

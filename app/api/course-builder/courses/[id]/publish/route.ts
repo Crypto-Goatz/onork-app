@@ -14,6 +14,7 @@ import { createClient } from '@supabase/supabase-js'
 import { publishCourse } from '@/lib/course-builder/publisher'
 import type { GeneratedCourse } from '@/lib/course-builder/types'
 import { requireAddonAccess } from '@/lib/addons/guard'
+import { canUseLocation } from '@/lib/crm/owned-locations'
 
 function admin() {
   return createClient(
@@ -60,6 +61,16 @@ export async function POST(
    * location token off the Company-level agency install is cached, so
    * publishCourse below resolves from cache.
    */
+  // The session row's location_id is writable by its owner through PostgREST,
+  // so re-check that the person owns it before minting a credential for it
+  // (2026-12-12).
+  if (!session.location_id || !(await canUseLocation(user.id, String(session.location_id)))) {
+    return NextResponse.json(
+      { ok: false, error: 'This course points at a CRM account that is not connected to your 0nCore account.' },
+      { status: 403 },
+    )
+  }
+
   const { getAuthForLocation } = await import('@/lib/crm')
   const auth = await getAuthForLocation(session.location_id)
   if (!auth.token) {

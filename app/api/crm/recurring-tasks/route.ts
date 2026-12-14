@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { resolveUserLocation, noCrmConnectedResponse } from '@/lib/crm/user-location'
 import { crmGet, crmPost, crmPut, crmDelete } from '@/lib/crm'
 
 /**
@@ -10,13 +11,10 @@ import { crmGet, crmPost, crmPut, crmDelete } from '@/lib/crm'
  * POST   /api/crm/recurring-tasks { action: 'delete', id } — delete
  */
 
+// The person's own location; the house default only for admins (lib/crm/user-location).
 async function resolveLocation(supabase: any, userId: string) {
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('crm_location_id')
-    .eq('id', userId)
-    .single()
-  return profile?.crm_location_id || process.env.CRM_LOCATION_ID || ''
+  const loc = await resolveUserLocation({ supabase, userId })
+  return 'error' in loc ? '' : loc.locationId
 }
 
 export async function GET(request: NextRequest) {
@@ -25,7 +23,7 @@ export async function GET(request: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const locationId = await resolveLocation(supabase, user.id)
-  if (!locationId) return NextResponse.json({ error: 'CRM not configured' }, { status: 500 })
+  if (!locationId) return noCrmConnectedResponse()
 
   try {
     const res = await crmGet('/recurring-tasks', locationId)
@@ -46,7 +44,7 @@ export async function POST(request: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const locationId = await resolveLocation(supabase, user.id)
-  if (!locationId) return NextResponse.json({ error: 'CRM not configured' }, { status: 500 })
+  if (!locationId) return noCrmConnectedResponse()
 
   try {
     const body = await request.json()

@@ -14,6 +14,8 @@ import { deploySnapshot, MASTER_SNAPSHOT } from './snapshot'
 import { ensureLocationInstall } from './crm/location-token'
 import { writeStripeIdsToCrmContact } from './crm-billing-link'
 import { isSyntheticSignupEmail } from './test-accounts'
+import { crmAccountIncluded } from './provision/crm-account-gate'
+import { on3SnapshotId, NO_ON3_SNAPSHOT } from '@/lib/crm/on3-snapshot'
 
 const CRM_API = 'https://services.leadconnectorhq.com'
 const CRM_VERSION = '2021-07-28'
@@ -30,10 +32,12 @@ export interface ProvisionResult {
   snapshotDeployed: boolean
   errors: string[]
   /**
-   * True when nothing was attempted because the account is synthetic.
-   * Distinct from `success: false`, which means we tried and could not — a
-   * skip must not be written to profiles.provisioning_error or the smoke
-   * suite starts reporting a failure it deliberately caused.
+   * True when nothing was attempted: the account is synthetic, or its plan
+   * does not include its own CRM account (lib/provision/crm-account-gate.ts;
+   * errors[0] says which). Distinct from `success: false`, which means we
+   * tried and could not — a skip must not be written to
+   * profiles.provisioning_error or the smoke suite starts reporting a failure
+   * it deliberately caused.
    */
   skipped?: boolean
 }
@@ -48,7 +52,7 @@ export async function provisionSubLocation(userId: string): Promise<ProvisionRes
   // Get user profile
   const { data: profile } = await supabase
     .from('profiles')
-    .select('email, full_name, business_name, crm_location_id, crm_contact_id, stripe_customer_id, stripe_subscription_id, website, website_scan')
+    .select('email, full_name, business_name, crm_location_id, crm_contact_id, stripe_customer_id, stripe_subscription_id, website, website_scan, plan, plan_status, is_admin')
     .eq('id', userId)
     .single()
 
@@ -92,6 +96,16 @@ export async function provisionSubLocation(userId: string): Promise<ProvisionRes
     return { success: true, locationId: profile.crm_location_id, locationName: 'existing', snapshotDeployed: false, errors: [] }
   }
 
+  // FREE APP, PAID CRM (owner ruling 2026-12-12). A billed sub-account is made
+  // only for a live CRM plan of $97/mo and up, or an admin. Every
+  // caller of this funnel — the confirmation click, the repair cron, the claim
+  // button, /api/provision/location — gets the same answer from the one gate.
+  const crmAccount = crmAccountIncluded(profile)
+  if (!crmAccount.included) {
+    console.log(`[provision] SKIPPED ${userId}: plan '${profile.plan ?? 'none'}' (${profile.plan_status ?? 'no status'}) does not include a CRM account`)
+    return { success: false, skipped: true, locationId: null, locationName: '', snapshotDeployed: false, errors: [crmAccount.reason] }
+  }
+
   // Use agency PIT to create sub-location
   const agencyPit = process.env.CRM_AGENCY_PIT_NEW || process.env.CRM_AGENCY_PIT || ''
   if (!agencyPit || !agencyPit.startsWith('pit-')) {
@@ -117,11 +131,21 @@ export async function provisionSubLocation(userId: string): Promise<ProvisionRes
      * and NONE of the snapshot's workflows, triggers, actions or widget embeds.
      * That is the difference between a client arriving wired and arriving bare.
      *
-     * Configurable because there are currently TWO snapshots on the account
-     * with the identical name "0nMCP Sub-Location - CORE ACCOUNT" — an env var
-     * means correcting it is a setting, not a deploy.
+     * NO DEFAULT SNAPSHOT (2026-12-12). The snapshot comes ONLY from
+     * CRM_MASTER_SNAPSHOT_ID. There used to be a hardcoded fallback id here, so
+     * an empty setting still attached it; the old default was not a clean
+     * client template. With the setting unset, a client account is created with
+     * NO snapshot and the log says so. Attaching a template snapshot later is a
+     * setting change, not a code change (the host applies env changes on the
+     * next deploy).
      */
-    const masterSnapshotId = process.env.CRM_MASTER_SNAPSHOT_ID || 'WHGzGLK0RKBFVAM439au'
+    // (2026-12-14) No snapshot = no sub-account (lib/crm/on3-snapshot.ts).
+    const masterSnapshotId = on3SnapshotId()
+    if (!masterSnapshotId) {
+      console.error(`[provision] REFUSED for ${profile.email}: ${NO_ON3_SNAPSHOT}`)
+      return { success: false, locationId: null, locationName: '', snapshotDeployed: false, errors: [NO_ON3_SNAPSHOT] }
+    }
+    console.log(`[provision] 0n3 snapshot ${masterSnapshotId} rides on the new sub-account for ${profile.email}`)
 
     const createBody = JSON.stringify({
       companyId: process.env.CRM_COMPANY_ID || '',

@@ -1,11 +1,28 @@
 import { NextResponse } from 'next/server'
 import { getScanStats, ROCKETOPP_LOCATION } from '@/lib/scan/stats'
+import { verifyAdmin } from '@/lib/admin-gate'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+/**
+ * The house wall board's numbers, as JSON.
+ *
+ * 2026-12-12: this answered anyone, with no session, and took any
+ * ?locationId= — a live probe returned the house account's 25 most recent
+ * leads with their emails. It is the house board, so it is admins (or the
+ * cron secret) only, and always the house location; the override is gone.
+ */
 export async function GET(req: Request) {
-  const locationId = new URL(req.url).searchParams.get('locationId') || ROCKETOPP_LOCATION
+  const cronSecret = process.env.CRON_SECRET
+  const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')
+  const isCron = Boolean(cronSecret) && bearer === cronSecret
+  if (!isCron) {
+    const gate = await verifyAdmin()
+    if (!gate.ok) return NextResponse.json({ error: 'Not authorized' }, { status: gate.userId ? 403 : 401 })
+  }
+
+  const locationId = ROCKETOPP_LOCATION
   try {
     return NextResponse.json(await getScanStats(locationId))
   } catch (err) {

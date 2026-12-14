@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requestUser } from '@/lib/auth/request-user'
+import { limitByUser } from '@/lib/security/guards'
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY
 
@@ -12,6 +14,13 @@ interface TaskAction {
 }
 
 export async function POST(req: NextRequest) {
+  // Signed-in callers only, with a daily cap (2026-12-13).
+  const caller = await requestUser(req)
+  if (!caller) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
+  {
+    const limited = await limitByUser(caller.id, 'tasks/ai', 300, 86400)
+    if (limited) return limited
+  }
   try {
     if (!GROQ_API_KEY) {
       return NextResponse.json(

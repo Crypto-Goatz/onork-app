@@ -25,6 +25,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { agencyCanUseLocation } from '@/lib/crm/app-jwt-location'
 import { crmGet, crmPostRaw } from '@/lib/crm'
 import {
   validateBundle,
@@ -93,6 +94,11 @@ export async function POST(req: NextRequest) {
   }
   const locationId = String(body.locationId || '').trim()
   if (!locationId) return NextResponse.json({ error: 'Say which account to import into.' }, { status: 400 })
+  // One of THIS agency's own sub-accounts (2026-12-12: any app JWT could name
+  // any location, house included, and read or write its custom values).
+  if (!(await agencyCanUseLocation(session.claims, locationId))) {
+    return NextResponse.json({ error: 'No such client on this agency.' }, { status: 404 })
+  }
 
   // Explicit opt-in to writing. Defaulting to execute would mean a mistyped
   // field imports into someone's live account.

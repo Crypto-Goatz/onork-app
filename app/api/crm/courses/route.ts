@@ -19,6 +19,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { agencyCanUseLocation } from '@/lib/crm/app-jwt-location'
 import type { CourseConfig, CourseOutline, GeneratedCourse } from '@/lib/course-builder/types'
 
 export const runtime = 'nodejs'
@@ -51,9 +53,11 @@ export async function POST(req: NextRequest) {
    */
   const session = verifyAppJwt(bearer(req))
   let signedIn = session.ok
+  let userId: string | null = null
   if (!signedIn) {
     const supabase = await createClient()
-    signedIn = Boolean((await supabase.auth.getSession()).data.session?.user)
+    userId = (await supabase.auth.getSession()).data.session?.user?.id ?? null
+    signedIn = Boolean(userId)
   }
   if (!signedIn) return NextResponse.json({ error: 'Please sign in first.' }, { status: 401 })
 
@@ -87,6 +91,17 @@ export async function POST(req: NextRequest) {
       const priceCents = Math.max(0, Number(body?.priceCents) || 0)
       if (!course?.lessons?.length) return NextResponse.json({ error: 'Generate the course first.' }, { status: 400 })
       if (!locationId) return NextResponse.json({ error: 'Choose which client to publish to.' }, { status: 400 })
+
+      // The caller must own the account it publishes into (2026-12-12: any
+      // session or any app JWT could name any location, house included, and
+      // getAuthForLocation would mint a token for it). App-JWT callers: one of
+      // their own agency's sub-accounts. Session callers: one they own.
+      const mayPublish = session.ok
+        ? await agencyCanUseLocation(session.claims, locationId)
+        : Boolean(userId) && (await canUseLocation(userId as string, locationId))
+      if (!mayPublish) {
+        return NextResponse.json({ error: 'That account is not one you can publish to.' }, { status: 403 })
+      }
 
       /**
        * CONNECTED MEANS "WE CAN GET A CREDENTIAL" — nothing else.

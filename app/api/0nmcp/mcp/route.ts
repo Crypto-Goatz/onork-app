@@ -246,6 +246,18 @@ async function bearerAccount(req: NextRequest): Promise<{ ok: true; userId: stri
   return { ok: false }
 }
 
+async function isAdminUser(userId: string): Promise<boolean> {
+  try {
+    const { createServiceClient } = await import('@/lib/connect/service-client')
+    const db = createServiceClient()
+    if (!db) return false
+    const { data } = await db.from('profiles').select('is_admin').eq('id', userId).maybeSingle()
+    return data?.is_admin === true
+  } catch {
+    return false
+  }
+}
+
 export async function POST(req: NextRequest) {
   const accept = req.headers.get('accept') || ''
   const who = await bearerAccount(req)
@@ -274,6 +286,20 @@ export async function POST(req: NextRequest) {
     }
 
     if (method === 'tools/call') {
+      // HOUSE ACCOUNT ONLY (2026-12-12). Every tool below runs on the house
+      // credentials — CRM_PIT against CRM_LOCATION_ID, the live Stripe key,
+      // Slack — whoever the caller is. The 2026-09-14 gate let ANY 0n account
+      // through, which handed every sign-up the company's own CRM and Stripe.
+      // Admins (profiles.is_admin, the flag lib/admin-gate.ts reads) only; a
+      // person's own account is served by /api/mcp and 0n3.app/mcp.
+      if (!(await isAdminUser(who.userId))) {
+        // A valid tools/call RESULT (content + isError), so an MCP client shows
+        // the sentence instead of failing schema validation on `result.error`.
+        return sseResponse(id, {
+          content: [{ type: 'text', text: 'This MCP endpoint runs on the 0nCore house account and is limited to admins. Use 0n3.app/mcp for your own account.' }],
+          isError: true,
+        })
+      }
       const toolName = params?.name
       const args = params?.arguments || {}
 

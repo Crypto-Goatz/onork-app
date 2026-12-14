@@ -23,7 +23,7 @@
  * worse problem than the one it was built to solve.
  */
 import { NextRequest, NextResponse } from 'next/server'
-import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { verifyAppJwt, bearer, agencyOnlyBody, isLocationUser } from '@/lib/auth/app-jwt'
 import { createServiceClient } from '@/lib/connect/service-client'
 import { verdictFor, isUsable, type InstallVerdictRow } from '@/lib/crm/install-verdict'
 
@@ -50,6 +50,7 @@ interface Row extends InstallVerdictRow {
 export async function GET(req: NextRequest) {
   const session = verifyAppJwt(bearer(req))
   if (!session.ok) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+  if (isLocationUser(session.claims)) return NextResponse.json(agencyOnlyBody(), { status: 403 })
 
   const db = createServiceClient()
   if (!db) return NextResponse.json({ error: 'Storage unavailable.' }, { status: 503 })
@@ -60,6 +61,7 @@ export async function GET(req: NextRequest) {
   let q = db
     .from('crm_installations')
     .select('location_id, company_id, app_id, access_token, refresh_token, expires_at, status, updated_at, health_status')
+    .eq('company_id', session.claims.companyId)
     .order('updated_at', { ascending: false })
     .limit(500)
   if (locationId) q = q.eq('location_id', locationId)

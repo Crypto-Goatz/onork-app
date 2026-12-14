@@ -12,9 +12,12 @@ export async function GET(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser(token)
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: profile } = await supabase.from('profiles').select('crm_location_id').eq('id', user.id).single()
-  const locationId = profile?.crm_location_id
-  if (!locationId) return NextResponse.json({ workflows: [] })
+  // The key below is the HOUSE location's key, so it can only ever read the house's own workflows. Only an admin
+  // (profiles.is_admin, the flag lib/admin-gate.ts reads) may use it. Before 2026-12-12 any profile whose
+  // crm_location_id pointed at the house (five did, one of them an outside address) could list our workflows here.
+  const { data: profile } = await supabase.from('profiles').select('crm_location_id, is_admin').eq('id', user.id).single()
+  const locationId = (profile?.crm_location_id || '').trim()
+  if (!locationId || profile?.is_admin !== true) return NextResponse.json({ workflows: [] })
 
   const pit = process.env.CRM_PIT_RAW || process.env.CRM_PIT || ''
 

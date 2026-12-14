@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { verifyAppJwt, bearer, isHouseAgencyAdmin } from '@/lib/auth/app-jwt'
 
 /**
  * GET /api/lead-engine/stats — what the lead engine has actually caught.
@@ -18,6 +18,7 @@ export const dynamic = 'force-dynamic'
 export async function GET(req: NextRequest) {
   const session = verifyAppJwt(bearer(req))
   if (!session.ok) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+  if (!isHouseAgencyAdmin(session.claims)) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
 
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
   const { data, error } = await sb

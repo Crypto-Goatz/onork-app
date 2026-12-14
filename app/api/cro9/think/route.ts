@@ -4,6 +4,7 @@
 
 import { NextRequest } from 'next/server'
 import { handleThink } from '@/lib/brain/think-route'
+import { callAsCaller, uuidParam } from '@/lib/brain/caller'
 import { createClient } from '@supabase/supabase-js'
 
 export const runtime = 'nodejs'
@@ -22,54 +23,49 @@ function admin() {
 export async function POST(req: NextRequest) {
   return handleThink(req, {
     slug: SLUG,
-    async execute(decision, _body, userId) {
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://0ncore.com'
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (process.env.INTERNAL_DISPATCH_SECRET) headers['x-internal-secret'] = process.env.INTERNAL_DISPATCH_SECRET
-
+    async execute(decision, _body, userId, caller) {
+      // Every downstream call goes out as the caller (their own token), so the
+      // CRO9 routes apply their own ownership, trial and entitlement checks to
+      // this person. Never a house secret; ids are checked first (2026-12-13).
       const tool = decision.tool
 
       if (tool === 'analyze_site') {
-        const url = decision.params.url as string | undefined
+        const url = typeof decision.params.url === 'string' ? decision.params.url.trim() : ''
         if (!url) return { output: { error: 'url required' }, success: false }
-        // Find or create the site row, then trigger analyze
-        const sb = admin()
-        const { data: site } = await sb
-          .from('cro9_sites')
-          .select('id')
-          .eq('user_id', userId)
-          .eq('url', url)
-          .maybeSingle()
-        let siteId = site?.id
-        if (!siteId) {
-          const { data: created, error } = await sb
-            .from('cro9_sites')
-            .insert({ user_id: userId, url, name: url })
-            .select('id')
-            .single()
-          if (error) return { output: { error: error.message }, success: false }
-          siteId = created.id
+        // Add the site the normal way (its trial and entitlement rules), or
+        // find the caller's existing one, then run the analysis on it.
+        const added = await callAsCaller(caller, '/api/cro9/sites', { body: { site_url: url } })
+        const site = added.output.site as { id?: string } | undefined
+        if (added.success && site?.id) {
+          return { output: { site_id: site.id, note: 'Site added; its first analysis is running.' }, success: true }
         }
-        const r = await fetch(`${baseUrl}/api/cro9/sites/${siteId}/analyze`, { method: 'POST', headers })
-        return { output: { site_id: siteId, ...(await r.json().catch(() => ({}))) }, success: r.ok }
+        const siteId = uuidParam(added.output.siteId)
+        if (added.output.error !== 'site_exists' || !siteId) return added
+        const r = await callAsCaller(caller, `/api/cro9/sites/${siteId}/analyze`, { body: {} })
+        return { output: { site_id: siteId, ...r.output }, success: r.success }
       }
 
       if (tool === 'track_keywords') {
+        const siteId = uuidParam(decision.params.site_id)
+        if (!siteId) return { output: { error: 'site_id must be a site id' }, success: false }
         const sb = admin()
+        const { data: site } = await sb.from('cro9_sites').select('id')
+          .eq('id', siteId).eq('user_id', userId).maybeSingle()
+        if (!site) return { output: { error: 'site not found' }, success: false }
+        const keywords = (Array.isArray(decision.params.keywords) ? decision.params.keywords : [])
+          .filter((kw): kw is string => typeof kw === 'string' && kw.trim().length > 0)
+          .slice(0, 100)
         const { error } = await sb.from('cro9_keywords').insert(
-          ((decision.params.keywords as string[]) ?? []).map((kw: string) => ({
-            site_id: decision.params.site_id,
-            keyword: kw,
-            user_id: userId,
-          }))
+          keywords.map((kw) => ({ site_id: siteId, keyword: kw.trim(), user_id: userId }))
         )
         if (error) return { output: { error: error.message }, success: false }
-        return { output: { tracked: ((decision.params.keywords as string[]) ?? []).length }, success: true }
+        return { output: { tracked: keywords.length }, success: true }
       }
 
       if (tool === 'suggest_fixes') {
-        const r = await fetch(`${baseUrl}/api/cro9/sites/${decision.params.site_id}/tasks`, { headers })
-        return { output: await r.json().catch(() => ({})), success: r.ok }
+        const siteId = uuidParam(decision.params.site_id)
+        if (!siteId) return { output: { error: 'site_id must be a site id' }, success: false }
+        return callAsCaller(caller, `/api/cro9/sites/${siteId}/tasks`, { method: 'GET' })
       }
 
       if (tool === 'ask_clarification') {

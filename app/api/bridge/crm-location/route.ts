@@ -30,11 +30,22 @@
  *
  * Returns the minted token. That is deliberate and it is why the endpoint is
  * secret-gated and never reachable from a browser.
+ *
+ * IT NEVER HANDS OUT ONE OF THE PLATFORM'S OWN LOCATIONS (2026-12-12).
+ * A caller passes `locationId` from what it has stored for the person
+ * (0n3: profiles.crm_location_id; 0nTask: its own table), and some of those
+ * rows point at the platform's own sub-account because an older sign-up path
+ * fell back to it. So an explicit house location is refused with 403, and a
+ * house location found by email is skipped, unless the email is the owner's
+ * (lib/crm/house-locations.ts, lib/owner.ts).
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { ensureLocationInstall } from '@/lib/crm/location-token'
 import { ensureCro9Sheet } from '@/lib/cro9/sheet'
 import { createClient } from '@supabase/supabase-js'
+import { isHouseLocation } from '@/lib/crm/house-locations'
+import { isOwnerEmail } from '@/lib/owner'
+import { on3SnapshotId, NO_ON3_SNAPSHOT } from '@/lib/crm/on3-snapshot'
 
 export const runtime = 'nodejs'
 
@@ -56,10 +67,21 @@ export async function POST(req: NextRequest) {
   const source = String(body.source || '').trim()
   const brand = String(body.brand || (source === '0n3' ? '0ncore' : '0nTask')).trim()
   const tier = String(body.tier || '').trim()
-  const snapshotId = tier === 'base' ? (process.env.CRM_BASE_SNAPSHOT_ID || '') : String(body.snapshotId || '')
+  // (2026-12-14) every sub-account made here carries the 0n3 snapshot; a caller cannot pick another or none
+  const snapshotId = on3SnapshotId()
+  void tier
 
   if (!email && !explicitLocation) {
     return NextResponse.json({ error: 'email or locationId required' }, { status: 400 })
+  }
+
+  const owner = isOwnerEmail(email)
+  if (explicitLocation && isHouseLocation(explicitLocation) && !owner) {
+    console.warn(`[bridge/crm-location] refused: ${explicitLocation} is a platform location, asked for ${email || '(no email)'} by ${source || 'unknown'}`)
+    return NextResponse.json(
+      { ok: false, refused: 'house_location', error: 'That CRM location belongs to the platform, not to this account, so it cannot be linked or given a token here.' },
+      { status: 403 },
+    )
   }
 
   const agencyPit = process.env.CRM_AGENCY_PIT
@@ -97,7 +119,7 @@ export async function POST(req: NextRequest) {
           )
         }
         const hits = (j.locations || []).filter(
-          (l) => String(l.email || '').trim().toLowerCase() === email,
+          (l) => String(l.email || '').trim().toLowerCase() === email && (owner || !isHouseLocation(l.id)),
         )
         if (hits.length > 1) {
           return NextResponse.json({
@@ -116,6 +138,7 @@ export async function POST(req: NextRequest) {
 
     // ── 2. Otherwise create it ──
     if (!locationId) {
+      if (!snapshotId) return NextResponse.json({ ok: false, error: NO_ON3_SNAPSHOT }, { status: 503 })
       locationName = businessName ? `${businessName} — ${brand}` : `${email} — ${brand}`
       // Trailing slash is REQUIRED: `/locations` 404s, `/locations/` is canonical.
       const res = await fetch(`${CRM_API}/locations/`, {
@@ -127,7 +150,7 @@ export async function POST(req: NextRequest) {
           email,
           country: 'US',
           timezone: 'America/New_York',
-          ...(snapshotId ? { snapshotId } : {}),
+          snapshotId,
         }),
       })
       const text = await res.text()

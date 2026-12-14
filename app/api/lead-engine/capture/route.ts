@@ -1,3 +1,4 @@
+import { safeEqual } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { crmGet, crmPost, crmPostRaw } from '@/lib/crm'
@@ -44,7 +45,7 @@ const digits = (s: string) => s.replace(/\D/g, '').slice(-10)
 export async function POST(req: NextRequest) {
   const secret = process.env.LEAD_ENGINE_TOKEN
   const given = (req.headers.get('authorization') || '').replace(/^Bearer /, '')
-  if (!secret || given !== secret) {
+  if (!secret || !safeEqual(given, secret)) {
     return NextResponse.json({ ok: false, error: 'Not authorised.' }, { status: 401, headers: CORS })
   }
 

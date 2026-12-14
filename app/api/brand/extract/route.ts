@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { requestUser } from '@/lib/auth/request-user'
 
 const GROQ_KEY = process.env.GROQ_API_KEY
 
 // POST /api/brand/extract — AI brand extraction from URL (using Groq — FREE)
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
-  const user = (await supabase.auth.getSession()).data.session?.user ?? null
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // The browser's session cookie, or the same person's verified bearer (the
+  // Brand Builder /think executor calls here as the caller) — 2026-12-13.
+  const user = await requestUser(req)
+  if (!user?.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { url, text } = await req.json()
 

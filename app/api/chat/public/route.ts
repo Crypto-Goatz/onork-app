@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { limitByIp, rateLimit, tooManyRequests } from '@/lib/security/guards'
 import { createClient } from '@supabase/supabase-js'
 import { recordAiUsage, tokensFrom } from '@/lib/billing/ai-meter'
 
@@ -51,11 +52,12 @@ COMMUNITY:
 
 ═══ PRICING ═══
 
-0nCore Subscription Tiers:
-- Free: Dashboard, AI chat, community, CLI access
-- Starter ($19/mo): Chrome extension + 3 free add-ons + Slack bot. 14-day free trial.
-- Pro ($49/mo): All add-ons unlocked + priority AI + WordPress plugin
-- Unlimited ($99/mo): Everything + API access + white-label + dedicated support
+0nCore plans (one price list, the same on 0ncore.com/pricing and 0n3.app/pricing; quote nothing else):
+- Free, $0: the 0n3 app, its AI and 0nTask, on a CRM the person already has. It does NOT include a CRM account.
+- Pro, $97/month: the person's own CRM account with 0n3 installed; 2,500 actions a month.
+- Agency, $297/month (or $2,970/year): 10,000 actions a month and 0nTask team seats.
+- Enterprise, $497/month (or $4,970/year): 25,000 actions a month; AI-built client apps are Enterprise only.
+- There is no other plan. Never offer a free CRM account, a CRM under $97 a month, or a free trial.
 
 Add-Ons (pay only for what you need):
 - LinkedIn Scraper Pro: $29 one-time
@@ -167,7 +169,22 @@ function detectBuyingSignal(message: string): boolean {
 }
 
 export async function POST(req: NextRequest) {
-  const { message, history, visitor_id } = await req.json()
+  // Public, so capped per address and in total per day (2026-12-13).
+  {
+    const limited = await limitByIp(req, 'chat/public', 60, 3600)
+    if (limited) return limited
+    const all = await rateLimit('chat/public:all', 3000, 86400)
+    if (!all.ok) return tooManyRequests('The assistant is busy. Please try again later.')
+  }
+  const raw = await req.json().catch(() => ({}))
+  const message = typeof raw.message === 'string' ? raw.message.slice(0, 2000) : ''
+  const visitor_id = typeof raw.visitor_id === 'string' ? raw.visitor_id.slice(0, 80) : ''
+  // Only user/assistant turns from the visitor; never a system turn (2026-12-13).
+  const history = Array.isArray(raw.history)
+    ? (raw.history as Array<{ role?: unknown; content?: unknown }>)
+        .filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m?.content === 'string')
+        .map((m) => ({ role: m.role as string, content: (m.content as string).slice(0, 2000) }))
+    : []
   if (!message) return NextResponse.json({ error: 'Message required' }, { status: 400 })
 
   // THREAT CHECK — block before it even reaches the AI

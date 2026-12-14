@@ -22,11 +22,24 @@ function seedFrom(slug: string): number {
   return h
 }
 
-async function fetchImageBytes(title: string, category: string, slug: string): Promise<Uint8Array | null> {
-  const prompt =
-    `Editorial featured image for a B2B SaaS AI CRM brand 0nCore. Topic: ${title}. ` +
-    `Category ${category}. Sleek dark UI aesthetic, near-black background, lime green accent, ` +
-    `abstract technology and data-flow visualization, depth and glow, premium modern, no text no words no letters`
+/**
+ * Mike's banner look (2026-12-13, the CarPlay post): a real cinematic photograph,
+ * dusk or night, the subject in the right two-thirds, the left third falling into
+ * near-black shadow (the headline is drawn there by /api/og/blog/[slug]), lime
+ * green accent light from screens or trim. The photo carries NO text.
+ */
+export function bannerPrompt(title: string, scene: string): string {
+  const subject = scene || `a small-business owner's workspace that shows the idea of: ${title}`
+  return (
+    `Photorealistic cinematic photograph, 16:9 wide shot. ${subject}. ` +
+    `Dusk or night, moody premium lighting, glowing screens with soft lime green (#7ed957) accent light and green ambient trim, ` +
+    `shallow depth of field, high detail, shot on a full-frame camera. ` +
+    `Composition: the main subject sits in the right two-thirds of the frame; the left third fades into deep near-black shadow with nothing in it. ` +
+    `No text, no words, no letters, no logos, no watermark.`
+  )
+}
+
+async function fetchImageBytes(prompt: string, slug: string): Promise<Uint8Array | null> {
 
   const key = process.env.OPENAI_API_KEY
   if (process.env.OPENAI_IMAGES === '1' && key) {
@@ -50,7 +63,7 @@ async function fetchImageBytes(title: string, category: string, slug: string): P
 
   // Free fallback: Flux via Pollinations.
   try {
-    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1536&height=1024&nologo=true&model=flux&seed=${seedFrom(slug)}`
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1600&height=900&nologo=true&model=flux&seed=${seedFrom(slug)}`
     const res = await fetch(url, { signal: AbortSignal.timeout(55_000) })
     if (!res.ok) { console.error('[blog-image] pollinations', res.status); return null }
     const buf = new Uint8Array(await res.arrayBuffer())
@@ -61,17 +74,23 @@ async function fetchImageBytes(title: string, category: string, slug: string): P
   }
 }
 
+/** Banner photos live under this folder; anything else in blog_posts.image is the old style. */
+export const BANNER_PREFIX = 'banner/'
+
 export async function generateAndStoreFeaturedImage(
   slug: string,
   title: string,
-  category: string,
+  _category: string,
+  scene = '',
 ): Promise<string | null> {
-  const bytes = await fetchImageBytes(title, category, slug)
+  const bytes = await fetchImageBytes(bannerPrompt(title, scene), slug)
   if (!bytes) return null
-  const path = `${slug}.png`
+  // JPEG from Pollinations, PNG from OpenAI: sniff the first bytes.
+  const isPng = bytes[0] === 0x89 && bytes[1] === 0x50
+  const path = `${BANNER_PREFIX}${slug}.${isPng ? 'png' : 'jpg'}`
   const { error: upErr } = await admin.storage
     .from('blog-images')
-    .upload(path, bytes, { contentType: 'image/png', upsert: true })
+    .upload(path, bytes, { contentType: isPng ? 'image/png' : 'image/jpeg', upsert: true })
   if (upErr) {
     console.error('[blog-image] upload failed:', upErr.message)
     return null

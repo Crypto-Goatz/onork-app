@@ -4,6 +4,8 @@
  * Schedule: defined in vercel.json — e.g. "0 12 * * *" (8am EST)
  */
 
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generatePost } from '@/lib/claude/post-writer'
@@ -25,10 +27,10 @@ async function notifySlack(text: string) {
 }
 
 export async function GET(request: NextRequest) {
-  const secret = request.headers.get('x-cron-secret') ?? request.nextUrl.searchParams.get('secret')
-  if (secret !== process.env.CRON_SECRET) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  // One gate. A second check here used to demand x-cron-secret or ?secret=,
+  // which the Vercel scheduler never sends, so every scheduled run got 403.
+  if (!isCronRequest(request) && !(await verifyAdmin()).ok) return cronUnauthorized()
 
   // Load all active bot configs
   const { data: configs, error } = await admin
@@ -36,7 +38,12 @@ export async function GET(request: NextRequest) {
     .select('*')
     .eq('active', true)
 
-  if (error || !configs?.length) {
+  // A failed read is a failure, not an empty list: report it so the run shows red.
+  if (error) {
+    console.error('[daily-post] bot_settings read failed:', error.message)
+    return NextResponse.json({ error: 'bot_settings read failed', detail: error.message }, { status: 500 })
+  }
+  if (!configs?.length) {
     return NextResponse.json({ message: 'No active bots', generated: 0 })
   }
 

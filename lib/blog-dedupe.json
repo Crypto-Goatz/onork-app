@@ -1,0 +1,107 @@
+{
+  "_comment": "One post per topic. Read by lib/blog-dedupe.ts. Each duplicate 308s to its keeper (app/blog/[category]/[slug]/page.tsx) and is left out of the sitemap and the blog listings. No row was deleted. Measured read-only against public.blog_posts in pwujhhmlrtxjmjzyttwn on 2026-12-12: 66 published rows, 39 written by the blog cron, all 39 from the first five cron topics because the cron compared a topic-derived slug with a title-derived one and never matched. Rule: keep the longest body (words counted from the stored markdown), then the most specific title, then the oldest. Edit this file by hand only with a fresh measurement; the cron cannot add to it.",
+  "measuredAt": "2026-12-12",
+  "groups": [
+    {
+      "topicKey": "how-multi-model-ai-councils-make-better-decisions-than-single-llms",
+      "topic": "How multi-model AI councils make better decisions than single LLMs",
+      "source": "groq-cron",
+      "keeper": { "slug": "why-multi-model-ai-councils-outperform-single-llms-in-decision-making", "category": "ai-automation", "words": 1027, "publishedAt": "2026-09-01" },
+      "duplicates": [
+        { "slug": "councils-outperform-llms", "category": "ai-automation", "words": 855, "publishedAt": "2026-07-10" },
+        { "slug": "ai-councils", "category": "ai-automation", "words": 513, "publishedAt": "2026-07-14" },
+        { "slug": "why-multi-model-ai-councils-outperform-single-llms", "category": "ai-automation", "words": 887, "publishedAt": "2026-08-20" },
+        { "slug": "why-multi-model-ai-councils-outperform-solo-llms", "category": "ai-automation", "words": 961, "publishedAt": "2026-09-25" }
+      ]
+    },
+    {
+      "topicKey": "building-ai-agents-that-actually-execute-not-just-chat",
+      "topic": "Building AI agents that actually execute — not just chat",
+      "source": "groq-cron",
+      "keeper": { "slug": "how-to-build-ai-agents-that-actually-execute-not-just-chat", "category": "ai-automation", "words": 1036, "publishedAt": "2026-08-22" },
+      "duplicates": [
+        { "slug": "ai-agents", "category": "ai-automation", "words": 713, "publishedAt": "2026-06-27" },
+        { "slug": "ai-execution", "category": "ai-automation", "words": 906, "publishedAt": "2026-07-20" },
+        { "slug": "ai-agents-evolved", "category": "ai-automation", "words": 663, "publishedAt": "2026-08-02" },
+        { "slug": "building-ai-agents-that-execute-not-just-chat", "category": "ai-automation", "words": 1019, "publishedAt": "2026-08-25" },
+        { "slug": "how-to-build-ai-agents-that-execute-not-just-chat", "category": "ai-automation", "words": 852, "publishedAt": "2026-09-23" },
+        { "slug": "build-ai-agents-that-execute-not-just-chat", "category": "ai-automation", "words": 885, "publishedAt": "2026-10-14" }
+      ]
+    },
+    {
+      "topicKey": "the-k-layer-system-teaching-ai-your-brand-voice",
+      "topic": "The K-layer system: teaching AI your brand voice",
+      "source": "groq-cron",
+      "keeper": { "slug": "master-the-k-layer-system-teach-ai-your-brand-voice-in-minutes", "category": "ai-automation", "words": 969, "publishedAt": "2026-10-16" },
+      "duplicates": [
+        { "slug": "teach-ai-your-voice", "category": "ai-automation", "words": 524, "publishedAt": "2026-06-27" },
+        { "slug": "train-ai", "category": "ai-automation", "words": 627, "publishedAt": "2026-07-11" },
+        { "slug": "teach-ai-your-brand-voice-with-the-k-layer-system", "category": "ai-automation", "words": 652, "publishedAt": "2026-08-29" },
+        { "slug": "master-your-brand-voice-with-the-k-layer-system", "category": "ai-automation", "words": 765, "publishedAt": "2026-09-03" },
+        { "slug": "master-your-brand-voice-with-0ncore-s-k-layer-system", "category": "ai-automation", "words": 950, "publishedAt": "2026-09-12" },
+        { "slug": "master-the-k-layer-system-to-teach-ai-your-brand-voice", "category": "ai-automation", "words": 906, "publishedAt": "2026-09-29" },
+        { "slug": "teach-ai-your-brand-voice-with-0ncore-s-k-layer-system", "category": "ai-automation", "words": 953, "publishedAt": "2026-10-13" },
+        { "slug": "mastering-brand-voice-with-the-k-layer-system", "category": "ai-automation", "words": 919, "publishedAt": "2026-12-03" }
+      ]
+    },
+    {
+      "topicKey": "why-groq-is-replacing-openai-for-real-time-ai-applications",
+      "topic": "Why Groq is replacing OpenAI for real-time AI applications",
+      "source": "groq-cron",
+      "keeper": { "slug": "why-groq-is-overtaking-openai-for-real-time-ai", "category": "ai-automation", "words": 995, "publishedAt": "2026-08-28" },
+      "duplicates": [
+        { "slug": "groq-vs-openai", "category": "ai-automation", "words": 559, "publishedAt": "2026-06-28" },
+        { "slug": "groq-replaces-openai", "category": "ai-automation", "words": 540, "publishedAt": "2026-07-04" },
+        { "slug": "why-groq-is-overtaking-openai-for-real-time-ai-apps", "category": "ai-automation", "words": 629, "publishedAt": "2026-08-31" },
+        { "slug": "groq-overtakes-openai-for-real-time-ai-apps", "category": "ai-automation", "words": 845, "publishedAt": "2026-10-07" },
+        { "slug": "why-groq-is-overtaking-openai-in-real-time-ai-apps", "category": "ai-automation", "words": 760, "publishedAt": "2026-10-31" },
+        { "slug": "why-groq-beats-openai-for-real-time-ai-apps", "category": "ai-automation", "words": 761, "publishedAt": "2026-11-18" }
+      ]
+    },
+    {
+      "topicKey": "pipeline-velocity-the-metric-your-crm-should-optimize-for",
+      "topic": "Pipeline velocity: the metric your CRM should optimize for",
+      "source": "groq-cron",
+      "keeper": { "slug": "boost-your-sales-with-pipeline-velocity-the-crm-metric-that-matters", "category": "crm-strategy", "words": 1112, "publishedAt": "2026-09-30" },
+      "duplicates": [
+        { "slug": "optimize-pipeline", "category": "crm-strategy", "words": 767, "publishedAt": "2026-06-30" },
+        { "slug": "boost-pipeline", "category": "crm-strategy", "words": 419, "publishedAt": "2026-07-01" },
+        { "slug": "unlock-velocity", "category": "crm-strategy", "words": 650, "publishedAt": "2026-07-07" },
+        { "slug": "boost-sales", "category": "crm-strategy", "words": 541, "publishedAt": "2026-07-15" },
+        { "slug": "optimize-crm", "category": "crm-strategy", "words": 413, "publishedAt": "2026-07-31" },
+        { "slug": "boost-sales-with-pipeline-velocity-the-crm-metric-you-can-t-ignore", "category": "crm-strategy", "words": 972, "publishedAt": "2026-08-26" },
+        { "slug": "boost-sales-with-pipeline-velocity-the-crm-metric-that-matters", "category": "crm-strategy", "words": 847, "publishedAt": "2026-08-27" },
+        { "slug": "boost-revenue-fast-optimize-pipeline-velocity-in-your-crm", "category": "crm-strategy", "words": 900, "publishedAt": "2026-09-18" },
+        { "slug": "boost-sales-with-pipeline-velocity-the-crm-metric-you-must-optimize", "category": "crm-strategy", "words": 1009, "publishedAt": "2026-10-18" },
+        { "slug": "boost-your-sales-optimize-pipeline-velocity-in-0ncore-crm", "category": "crm-strategy", "words": 858, "publishedAt": "2026-11-15" }
+      ]
+    },
+    {
+      "topicKey": "ai-agent-commerce-protocol-ucp",
+      "topic": "AI agent commerce protocol UCP",
+      "source": "launch-v4-10",
+      "keeper": { "slug": "introducing-ucp-universal-commerce-protocol-for-ai-agents", "category": "engineering", "words": 1620, "publishedAt": "2026-04-27" },
+      "duplicates": [
+        { "slug": "introducing-ucp", "category": "product", "words": 380, "publishedAt": "2026-04-28" }
+      ]
+    }
+  ],
+  "coveredTopics": [
+    {
+      "_comment": "Cron topics a hand-written post already answers. Stamped as topic_key on that post by supabase/migrations/20261212120000_blog_posts_topic_key.sql so the cron never writes a second article on them.",
+      "topicKey": "what-is-mcp-and-why-every-ai-tool-will-support-it-by-2027",
+      "topic": "What is MCP and why every AI tool will support it by 2027",
+      "coveredBy": "what-is-mcp-model-context-protocol-explained"
+    },
+    {
+      "topicKey": "the-0n-file-standard-portable-ai-workflow-configuration",
+      "topic": "The .0n file standard: portable AI workflow configuration",
+      "coveredBy": "on-file-format-portable-ai-workflows"
+    },
+    {
+      "topicKey": "the-2026-hipaa-nprm-what-changes-and-when",
+      "topic": "The 2026 HIPAA NPRM: what changes and when",
+      "coveredBy": "hipaa-2026-nprm-17-new-requirements-healthcare-websites"
+    }
+  ]
+}

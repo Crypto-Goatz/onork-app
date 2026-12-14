@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
-import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { verifyAppJwt, bearer, agencyOnlyBody, isAgencyAdmin, isLocationUser } from '@/lib/auth/app-jwt'
 import { seal, unseal, fingerprint } from '@/lib/vault/seal'
 
 /**
@@ -45,6 +45,7 @@ const INSTRUCTIONS = [
 export async function GET(req: NextRequest) {
   const session = verifyAppJwt(bearer(req))
   if (!session.ok) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+  if (isLocationUser(session.claims)) return NextResponse.json(agencyOnlyBody(), { status: 403 })
   const companyId = session.claims.companyId
 
   const sb = admin()
@@ -74,6 +75,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = verifyAppJwt(bearer(req))
   if (!session.ok) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+  if (!isAgencyAdmin(session.claims)) return NextResponse.json({ error: 'Only an agency admin can do this.' }, { status: 403 })
   const companyId = session.claims.companyId
 
   const key = newKey()

@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requestUser } from '@/lib/auth/request-user'
+import { limitByUser } from '@/lib/security/guards'
 
 const GROQ_API = 'https://api.groq.com/openai/v1/chat/completions'
 
 export async function POST(req: NextRequest) {
+  // Signed-in callers only, with a daily cap (2026-12-13).
+  const caller = await requestUser(req)
+  if (!caller) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
+  {
+    const limited = await limitByUser(caller.id, 'email/generate', 200, 86400)
+    if (limited) return limited
+  }
   try {
     const { description, tone = 'professional', industry = 'general' } = await req.json()
 

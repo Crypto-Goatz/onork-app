@@ -1,3 +1,4 @@
+import { safeEqual } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { buildProspectSite, type Prospect } from '@/lib/prospect/site'
 import { generateJson } from '@/lib/ai-client'
@@ -27,7 +28,7 @@ const str = (v: unknown, max = 300) => (typeof v === 'string' ? v.trim().slice(0
 export async function POST(req: NextRequest) {
   const secret = process.env.LEAD_ENGINE_TOKEN
   const given = (req.headers.get('authorization') || '').replace(/^Bearer /, '')
-  if (!secret || given !== secret) {
+  if (!secret || !safeEqual(given, secret)) {
     return NextResponse.json({ ok: false, error: 'Not authorised.' }, { status: 401, headers: CORS })
   }
 

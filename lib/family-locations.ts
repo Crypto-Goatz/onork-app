@@ -23,6 +23,17 @@ export interface FamilyLocation {
   defaultPlan?: string
   /** Optional VIP flag — assigns VIP permissions instead of free defaults. */
   vip?: boolean
+  /**
+   * The company's OWN CRM account (not a client's). Counted in the one house
+   * list, lib/crm/house-locations.ts houseLocationIds(), so only
+   * profiles.is_admin may act on it even when it sits on a profile
+   * (lib/crm/user-location.ts, lib/crm/owned-locations.ts), and it links by
+   * exact email only: a domain
+   * match would hand the house CRM to anyone who can receive mail there, or
+   * to anyone at all before the address is confirmed (security review
+   * 2026-12-12).
+   */
+  house?: boolean
 }
 
 export const FAMILY_LOCATIONS: FamilyLocation[] = [
@@ -35,23 +46,26 @@ export const FAMILY_LOCATIONS: FamilyLocation[] = [
   {
     locationId: '6MSqx0trfxgLxeHBJE1k',
     name: 'RocketOpp',
-    domains: ['rocketopp.com'],
+    domains: [],
     emails: ['mike@rocketopp.com'],
     vip: true,
+    house: true,
   },
   {
     locationId: 'nphConTwfHcVE1oA0uep',
     name: '0nCore',
-    domains: ['0ncore.com'],
+    domains: [],
     emails: ['ai@0ncore.com'],
     vip: true,
+    house: true,
   },
   {
     locationId: 'Ev1Bzj84a2vljzCkfBEM',
     name: '0nMCP',
-    domains: ['0nmcp.com'],
+    domains: [],
     emails: ['mike+0nmcp@rocketopp.com'],
     vip: true,
+    house: true,
   },
   {
     locationId: 'F76MNKOMQCMruMrumtdf',

@@ -6,6 +6,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { getTemplate } from './templates'
 import type { GigId, OrderContext, FulfillmentBundle } from './types'
+import { resolveUserLocation } from '@/lib/crm/user-location'
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
 
@@ -234,15 +235,26 @@ export async function processOrder(orderId: string): Promise<{
     fulfillment_seconds: 0,
   })
 
-  // Push to CRM (best-effort)
-  const crmResult = await pushToCRM({
-    bundle,
-    buyerName: (parsed as { buyer_name?: string }).buyer_name,
-    buyerEmail: (parsed as { buyer_email?: string }).buyer_email,
-    gigId: order.gig_id as GigId,
-    orderId: order.id,
-    monetaryValue: 0,
-  })
+  // Push to CRM (best-effort) — HOUSE ACCOUNT, so only for an admin's order.
+  //
+  // pushToCRM and the follow-up below write to CRM_LOCATION_ID with the house
+  // PIT and mail the buyer FROM the house account. /api/freelancer/ingest takes
+  // any signed-in account, so until 2026-12-12 any sign-up could put contacts
+  // in the company's CRM and have it email an address of their choosing. The
+  // freelancer desk is an admin tool (admin nav); other owners skip the push.
+  const owner = await resolveUserLocation({ userId: order.user_id as string })
+  const houseOrder = !('error' in owner) && owner.isAdmin
+  if (!houseOrder) console.warn(`[freelancer] order ${orderId}: owner is not an admin — house CRM push and buyer email skipped`)
+  const crmResult: { contactId?: string; opportunityId?: string } = houseOrder
+    ? await pushToCRM({
+        bundle,
+        buyerName: (parsed as { buyer_name?: string }).buyer_name,
+        buyerEmail: (parsed as { buyer_email?: string }).buyer_email,
+        gigId: order.gig_id as GigId,
+        orderId: order.id,
+        monetaryValue: 0,
+      })
+    : {}
 
   // Send follow-up email to buyer via CRM (if we have contact + email)
   const buyerEmail = (parsed as { buyer_email?: string }).buyer_email

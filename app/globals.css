@@ -1034,3 +1034,231 @@ code, pre, .font-mono {
   .hero-armed .dock::after,
   .hero-armed .hero-ring { animation: none !important; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   MARKETING SURFACE — the 0n3 look, scoped to .fx (2026-12-12)
+   ─────────────────────────────────────────────────────────────────────
+   Values copied from 0n3.app's public black theme (0n3/web/src/Front.jsx,
+   CSS lines ~398-710) and the logo animation (Building.jsx + styles.css
+   741-780). Full write-up: docs/0n-design-system.md, "Marketing surface".
+
+   SCOPE. Nothing here touches :root, body or an element selector, so the
+   signed-in dashboard is unchanged. A marketing page opts in by wrapping its
+   content in <main className="fx"> (FxSection also carries .fx itself) and
+   using the fx-* classes through components/fx/*.
+
+   UNLAYERED ON PURPOSE. These rules must beat the unlayered
+   "h1..h6 { font-family: var(--font-display) }" above, so they sit outside
+   @layer — which also means a Tailwind utility on the SAME property loses to
+   them. Use utilities for layout (margin, width, grid placement); colour,
+   type, radius and glow come from the fx-* class.
+
+   THE MOTION RULES (each one is a measured failure, see the doc):
+     1. No backdrop-filter, no full-screen canvas/WebGL.
+     2. Nothing on a large area animates at rest; the grid below is STATIC.
+     3. Every loop is off under prefers-reduced-motion (block at the end).
+     4. Copy is in the server HTML and visible with no JavaScript. Motion only
+        exists under html.fx-armed, which components/fx/FxArm.tsx adds from
+        <head> when the visitor allows motion. Without it: the finished page.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.fx {
+  --fx-bg: #000; --fx-bg2: #070807; --fx-card: #0c0d0c;
+  --fx-line: rgba(255,255,255,.09);
+  --fx-ink: #f5f5f5; --fx-muted: #a3a3a3;
+  --fx-neon: #7ed957; --fx-neon-hover: #94ea6c; --fx-lime: #8cf04f; --fx-deep: #408b1f;
+  --fx-ease: cubic-bezier(.16,1,.3,1);
+  background-color: #000;
+  color: #f5f5f5;
+  font-family: var(--font-sans), Inter, system-ui, sans-serif;
+  font-feature-settings: "cv02","cv03","cv04","cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Layout ─────────────────────────────────────────────────────────────── */
+.fx-wrap { width: 100%; max-width: 1360px; margin-inline: auto; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
+.fx-sec { position: relative; padding-block: clamp(72px,10vw,128px); border-bottom: 1px solid rgba(255,255,255,.09); }
+.fx-sec-flush { border-bottom: 0; }
+.fx-sec-tight { padding-block: clamp(48px,6vw,80px); }
+.fx-sec-bare { padding-block: 0; }
+.fx-sec-head { display: flex; flex-direction: column; gap: 18px; margin-bottom: clamp(32px,5vw,56px); max-width: 880px; }
+.fx-sec-head-center { align-items: center; text-align: center; margin-inline: auto; }
+
+/* Backgrounds. All static: the old grid-drift animated background-position
+   on the whole page and held the main thread at ~99% (5.8 fps, measured). */
+.fx-black { background-color: #000; }
+.fx-alt { background-color: #070807; }
+.fx-depth { background-color: #000; background-image: radial-gradient(135% 105% at 50% 50%, #26262b 0%, #141416 42%, #000 100%); }
+.fx-grid {
+  background-color: #000;
+  background-image:
+    radial-gradient(58% 52% at 50% -6%, rgba(126,217,87,.18), rgba(126,217,87,0) 66%),
+    linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+  background-size: 100% 100%, 56px 56px, 56px 56px;
+}
+
+/* ── Type ───────────────────────────────────────────────────────────────── */
+.fx-kicker { display: inline-flex; align-items: center; gap: 10px; font: 600 12px/1.4 var(--font-mono), ui-monospace, monospace; letter-spacing: .2em; text-transform: uppercase; color: #7ed957; }
+.fx-kicker::before { content: ""; flex: none; width: 26px; height: 2px; background: #7ed957; box-shadow: 0 0 10px #7ed957; }
+
+/* Section headline: Barlow Condensed 800, uppercase, two lines, lime second. */
+.fx-h { font-family: var(--font-barlow), 'Barlow Condensed', Inter, sans-serif; font-weight: 800; text-transform: uppercase; line-height: .92; letter-spacing: -.005em; font-size: clamp(44px,6.4vw,92px); text-wrap: balance; overflow-wrap: break-word; color: #fff; }
+.fx-h > span { display: block; }
+.fx-h > .fx-h-g { color: #8cf04f; text-shadow: 0 0 40px rgba(126,217,87,.25); }
+.fx-h-sm { font-size: clamp(30px,3.6vw,48px); }
+.fx-h-xl { font-size: clamp(52px,8vw,124px); }
+/* A product name inside an uppercase head keeps its own casing (0nCore, 0n3). */
+.fx-brand { text-transform: none; }
+
+/* Hero H1: Inter 800, not Barlow. Gradient text is allowed on its second line ONLY. */
+.fx-h1 { font-family: var(--font-sans), Inter, system-ui, sans-serif; font-weight: 800; font-size: clamp(38px,6.2vw,76px); letter-spacing: -.04em; line-height: 1; text-wrap: balance; overflow-wrap: break-word; color: #fff; }
+.fx-h1 > span { display: block; }
+.fx-grad { background: linear-gradient(120deg, #7ed957 10%, #c4f5a8 50%, #5fd3c8 90%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+
+.fx-lead { font-size: clamp(17px,1.5vw,20px); line-height: 1.6; color: #a3a3a3; max-width: 640px; text-wrap: pretty; }
+.fx-sec-head-center .fx-lead { margin-inline: auto; }
+.fx-muted { color: #a3a3a3; }
+.fx-note { font-size: 13px; line-height: 1.5; color: #a3a3a3; text-wrap: pretty; }
+.fx-eyebrow { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 7px 12px; border-radius: 999px; background: rgba(126,217,87,.12); border: 1px solid rgba(126,217,87,.3); color: #9be27b; font: 500 12.5px/1.35 var(--font-mono), ui-monospace, monospace; overflow-wrap: anywhere; }
+
+/* ── Pill buttons ───────────────────────────────────────────────────────────
+   Labels wrap, buttons grow: min-height, never a fixed height, balanced lines.
+   overflow-wrap is break-word, NOT anywhere: `anywhere` lowers the min-content
+   width to one character, so a pill in a shrinkable flex row (the nav) was
+   squeezed to ~66 px with its label stacked one letter per line (measured
+   2026-12-12). break-word still breaks a word too long for the line, but the
+   pill's minimum width stays its longest word. */
+.fx-pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 10px 20px; border-radius: 999px; font-weight: 700; font-size: 15px; line-height: 1.2; text-align: center; text-decoration: none; white-space: normal; overflow-wrap: break-word; text-wrap: balance; cursor: pointer; transition: transform .15s, box-shadow .3s, background-color .15s, border-color .15s; }
+.fx-pill > svg { flex: none; }
+.fx-pill:active { transform: scale(.98); }
+.fx-pill:focus-visible { outline: 2px solid #8cf04f; outline-offset: 3px; }
+.fx-pill-neon { background: #7ed957; color: #050505; box-shadow: 0 0 0 1px rgba(126,217,87,.6), 0 14px 40px rgba(126,217,87,.35); }
+.fx-pill-neon:hover { background: #94ea6c; box-shadow: 0 0 0 1px rgba(140,240,79,.9), 0 18px 54px rgba(126,217,87,.55); transform: translateY(-1px); }
+.fx-pill-ghost { background: rgba(255,255,255,.03); color: #fafafa; border: 1px solid rgba(255,255,255,.24); }
+.fx-pill-ghost:hover { border-color: #7ed957; background: rgba(126,217,87,.08); transform: translateY(-1px); }
+.fx-pill-sm { min-height: 40px; padding: 8px 16px; font-size: 13.5px; }
+.fx-pill-lg { min-height: 56px; padding: 12px 30px; font-size: 16.5px; }
+.fx-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.fx-cta-center { justify-content: center; }
+.fx-cta-block { display: flex; flex-direction: column; gap: 12px; }
+.fx-cta-block.fx-cta-center { align-items: center; text-align: center; }
+
+/* ── Cards ──────────────────────────────────────────────────────────────── */
+.fx-card { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 28px; border-radius: 22px; background: linear-gradient(180deg, #0f110f, #090a09); border: 1px solid rgba(255,255,255,.09); color: #f5f5f5; text-decoration: none; transition: transform .2s, border-color .2s, box-shadow .3s; }
+.fx-card::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: radial-gradient(400px 120px at 0% 0%, rgba(126,217,87,.10), transparent 70%); pointer-events: none; }
+.fx-card:hover { transform: translateY(-3px); border-color: rgba(126,217,87,.45); box-shadow: 0 18px 50px rgba(0,0,0,.6), 0 0 30px rgba(126,217,87,.10); }
+.fx-card:focus-visible { outline: 2px solid #8cf04f; outline-offset: 3px; }
+.fx-card-t { font-size: 19px; font-weight: 700; letter-spacing: -.015em; line-height: 1.3; color: #fff; }
+.fx-card-b { flex: 1; color: #a3a3a3; font-size: 15px; line-height: 1.6; }
+.fx-card-go { color: #7ed957; font-weight: 700; font-size: 14px; }
+.fx-ic { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 16px; background: #000; border: 1px solid rgba(126,217,87,.35); box-shadow: 0 0 26px rgba(126,217,87,.18); color: #7ed957; }
+
+/* ── Numbered steps ─────────────────────────────────────────────────────── */
+.fx-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,220px), 1fr)); gap: 14px; }
+.fx-steps-1 { grid-template-columns: minmax(0,1fr); }
+@media (min-width: 768px) {
+  .fx-steps-2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .fx-steps-3 { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .fx-steps-4 { grid-template-columns: repeat(4, minmax(0,1fr)); }
+}
+.fx-step { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 20px; border-radius: 18px; border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.02); }
+.fx-n { font: 700 13px/1.4 var(--font-mono), ui-monospace, monospace; color: #7ed957; }
+.fx-step-t { font-size: 17px; font-weight: 700; line-height: 1.35; color: #fff; }
+.fx-step-b { color: #a3a3a3; font-size: 14.5px; line-height: 1.5; }
+
+/* ── Art split (copy beside a full-bleed image) ─────────────────────────── */
+.fx-split { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); min-height: 640px; border-bottom: 1px solid rgba(255,255,255,.09); }
+.fx-split-art { position: relative; overflow: hidden; background: #000; }
+.fx-split-art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fx-split-copy { display: flex; flex-direction: column; justify-content: center; gap: 24px; min-width: 0; padding: clamp(48px,7vw,110px) clamp(20px,5vw,88px); }
+@media (max-width: 900px) {
+  .fx-split { grid-template-columns: minmax(0,1fr); min-height: 0; }
+  .fx-split-art { height: min(70vw,440px); }
+}
+
+/* ── White sign-up card on black ────────────────────────────────────────── */
+.fx-form { background: #fff; color: #171717; border-radius: 28px; padding: 28px; box-shadow: 0 0 0 1px rgba(126,217,87,.5), 0 0 60px rgba(126,217,87,.18), 0 40px 90px rgba(0,0,0,.6); }
+.fx-form input:not([type="checkbox"]):not([type="radio"]) { min-height: 54px; border-radius: 16px; font-size: 16px; }
+.fx-form input:focus { outline: 0; box-shadow: 0 0 0 4px rgba(126,217,87,.45); }
+
+@media (max-width: 640px) {
+  .fx-h { font-size: clamp(40px,12vw,64px); }
+  .fx-h-sm { font-size: clamp(28px,8vw,40px); }
+  .fx-cta { flex-direction: column; align-items: stretch; }
+  .fx-cta .fx-pill { width: 100%; }
+}
+
+/* ── Motion (everything below needs html.fx-armed) ───────────────────────── */
+
+/* Scroll reveal, pure CSS. Runs only where scroll-driven animations exist;
+   everywhere else the element is simply there. No observer, no class written
+   onto a React-rendered node, nothing that can be left hidden by a script that
+   did not run. Animates the 'translate' property, not 'transform', so a card's
+   hover lift still works after it has revealed.
+   USE ON SHORT ELEMENTS ONLY (a card, a step, a head) — never on a whole
+   section: the reveal finishes when the element has fully entered the screen. */
+@keyframes fx-rv { from { opacity: 0; translate: 0 28px; } to { opacity: 1; translate: none; } }
+@supports (animation-timeline: view()) {
+  .fx-armed .fx-rv { animation: fx-rv cubic-bezier(.16,1,.3,1) both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+}
+
+/* Live dot: a 7 px ring. Small enough to run at rest. */
+.fx-dot { position: relative; display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #7ed957; }
+.fx-dot::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid #7ed957; opacity: 0; }
+.fx-armed .fx-dot::after { animation: fx-ping 2s ease-out infinite; }
+@keyframes fx-ping { from { transform: scale(.6); opacity: .9; } to { transform: scale(2.2); opacity: 0; } }
+
+/* LogoBuild (components/fx/LogoBuild.tsx): the 3x3 mark builds itself.
+   Static by default — the SVG's own fill attributes ARE the finished mark, and
+   frame 0% of every keyframe below is that same finished mark, so arming never
+   flashes an empty box. 6 s clock: collapse (0-5%), tiles pop in along the
+   snake (8-49%), the wire draws (44-72%) and lights each tile as it arrives,
+   glow, then the finished mark holds (75-100%). 9 small rects: no cost. */
+.fx-lb { display: block; flex: none; overflow: visible; }
+.fx-lb-t { transform-box: fill-box; transform-origin: center; }
+.fx-lb-w { fill: none; stroke: #7ed957; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 296; stroke-dashoffset: 0; opacity: 0; }
+.fx-armed .fx-lb-on .fx-lb-t { animation-duration: 6s; animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-fill-mode: both; }
+.fx-armed .fx-lb-on .fx-lb-w { animation: fx-lbw 6s ease-in-out infinite both; }
+.fx-armed .fx-lb-on { animation: fx-lbg 6s ease-in-out infinite both; }
+.fx-armed .fx-lb-once .fx-lb-t,
+.fx-armed .fx-lb-once .fx-lb-w,
+.fx-armed .fx-lb-once { animation-iteration-count: 1; }
+@keyframes fx-lbw { 0%,43% { stroke-dashoffset: 296; opacity: 0; } 44% { stroke-dashoffset: 296; opacity: 1; } 72% { stroke-dashoffset: 0; opacity: 1; } 80%,100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes fx-lbg { 0%,74% { filter: drop-shadow(0 0 0 rgba(126,217,87,0)); } 79% { filter: drop-shadow(0 0 10px rgba(126,217,87,.8)); } 86%,100% { filter: drop-shadow(0 0 0 rgba(126,217,87,0)); } }
+/* Generated by the snake-order script (pop every 4.5%, light every 3.5%). */
+@keyframes fx-lb0{0%{transform:scale(1);opacity:1;fill:#fff}5%,8%{transform:scale(0);opacity:0;fill:#262626}11%{transform:scale(1.18);opacity:1;fill:#262626}13%,44%{transform:scale(1);opacity:1;fill:#262626}45.5%{transform:scale(1.12);opacity:1;fill:#fff}47%,100%{transform:scale(1);opacity:1;fill:#fff}}
+@keyframes fx-lb1{0%{transform:scale(1);opacity:1;fill:#fff}5%,12.5%{transform:scale(0);opacity:0;fill:#262626}15.5%{transform:scale(1.18);opacity:1;fill:#262626}17.5%,47.5%{transform:scale(1);opacity:1;fill:#262626}49%{transform:scale(1.12);opacity:1;fill:#fff}50.5%,100%{transform:scale(1);opacity:1;fill:#fff}}
+@keyframes fx-lb2{0%{transform:scale(1);opacity:1;fill:#7ed957}5%,17%{transform:scale(0);opacity:0;fill:#262626}20%{transform:scale(1.18);opacity:1;fill:#262626}22%,51%{transform:scale(1);opacity:1;fill:#262626}52.5%{transform:scale(1.12);opacity:1;fill:#7ed957}54%,100%{transform:scale(1);opacity:1;fill:#7ed957}}
+@keyframes fx-lb3{0%{transform:scale(1);opacity:1;fill:#7ed957}5%,21.5%{transform:scale(0);opacity:0;fill:#262626}24.5%{transform:scale(1.18);opacity:1;fill:#262626}26.5%,54.5%{transform:scale(1);opacity:1;fill:#262626}56%{transform:scale(1.12);opacity:1;fill:#7ed957}57.5%,100%{transform:scale(1);opacity:1;fill:#7ed957}}
+@keyframes fx-lb4{0%{transform:scale(1);opacity:1;fill:#7ed957}5%,26%{transform:scale(0);opacity:0;fill:#262626}29%{transform:scale(1.18);opacity:1;fill:#262626}31%,58%{transform:scale(1);opacity:1;fill:#262626}59.5%{transform:scale(1.12);opacity:1;fill:#7ed957}61%,100%{transform:scale(1);opacity:1;fill:#7ed957}}
+@keyframes fx-lb5{0%{transform:scale(1);opacity:1;fill:#fff}5%,30.5%{transform:scale(0);opacity:0;fill:#262626}33.5%{transform:scale(1.18);opacity:1;fill:#262626}35.5%,61.5%{transform:scale(1);opacity:1;fill:#262626}63%{transform:scale(1.12);opacity:1;fill:#fff}64.5%,100%{transform:scale(1);opacity:1;fill:#fff}}
+@keyframes fx-lb6{0%{transform:scale(1);opacity:1;fill:#7ed957}5%,35%{transform:scale(0);opacity:0;fill:#262626}38%{transform:scale(1.18);opacity:1;fill:#262626}40%,65%{transform:scale(1);opacity:1;fill:#262626}66.5%{transform:scale(1.12);opacity:1;fill:#7ed957}68%,100%{transform:scale(1);opacity:1;fill:#7ed957}}
+@keyframes fx-lb7{0%{transform:scale(1);opacity:1;fill:#7ed957}5%,39.5%{transform:scale(0);opacity:0;fill:#262626}42.5%{transform:scale(1.18);opacity:1;fill:#262626}44.5%,68.5%{transform:scale(1);opacity:1;fill:#262626}70%{transform:scale(1.12);opacity:1;fill:#7ed957}71.5%,100%{transform:scale(1);opacity:1;fill:#7ed957}}
+@keyframes fx-lb8{0%{transform:scale(1);opacity:1;fill:#7ed957}5%,44%{transform:scale(0);opacity:0;fill:#262626}47%{transform:scale(1.18);opacity:1;fill:#262626}49%,72%{transform:scale(1);opacity:1;fill:#262626}73.5%{transform:scale(1.12);opacity:1;fill:#7ed957}75%,100%{transform:scale(1);opacity:1;fill:#7ed957}}
+.fx-armed .fx-lb-on .fx-lb-0{animation-name:fx-lb0}
+.fx-armed .fx-lb-on .fx-lb-1{animation-name:fx-lb1}
+.fx-armed .fx-lb-on .fx-lb-2{animation-name:fx-lb2}
+.fx-armed .fx-lb-on .fx-lb-3{animation-name:fx-lb3}
+.fx-armed .fx-lb-on .fx-lb-4{animation-name:fx-lb4}
+.fx-armed .fx-lb-on .fx-lb-5{animation-name:fx-lb5}
+.fx-armed .fx-lb-on .fx-lb-6{animation-name:fx-lb6}
+.fx-armed .fx-lb-on .fx-lb-7{animation-name:fx-lb7}
+.fx-armed .fx-lb-on .fx-lb-8{animation-name:fx-lb8}
+
+/* ── Reduced motion: every .fx loop OFF, not merely shortened. The global
+   block near the top only cuts durations to 0.01ms, which leaves an infinite
+   loop spinning; here the count is 1 and the loops are 'none'. ── */
+@media (prefers-reduced-motion: reduce) {
+  .fx *, .fx *::before, .fx *::after,
+  .fx-lb, .fx-lb *, .fx-dot::after { animation-iteration-count: 1 !important; }
+  .fx-lb, .fx-lb *, .fx-dot::after, .fx-rv { animation: none !important; }
+  .fx-rv { opacity: 1 !important; translate: none !important; }
+  .fx-pill, .fx-card { transition: none; }
+  .fx-pill:hover, .fx-pill:active, .fx-card:hover { transform: none; }
+}
+
+/* A printed page shows everything, revealed or not. */
+@media print {
+  .fx-rv { animation: none !important; opacity: 1 !important; translate: none !important; }
+}

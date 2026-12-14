@@ -22,17 +22,24 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
 import { think, record, type Decision } from '@/lib/brain'
+import type { ThinkCaller } from '@/lib/brain/caller'
 
 interface ThinkConfig {
   slug: string
   /**
    * Run the chosen tool. Return { output, success }. Output is stored in
    * brain_outcomes; success drives the running confidence per tool.
+   *
+   * `caller` is the verified person. To reach another route of this app use
+   * callAsCaller(caller, ...) from '@/lib/brain/caller' — it sends THEIR token,
+   * so the downstream route checks them. Never send INTERNAL_DISPATCH_SECRET
+   * from an executor: the decision's params are steered by the user's prompt.
    */
   execute: (
     decision: Decision,
     body: Record<string, unknown>,
-    userId: string
+    userId: string,
+    caller: ThinkCaller
   ) => Promise<{ output: Record<string, unknown>; success: boolean }>
 }
 
@@ -45,8 +52,11 @@ function admin() {
 
 export async function handleThink(req: NextRequest, cfg: ThinkConfig) {
   const supabase = await createServerClient()
-  const user = (await supabase.auth.getSession()).data.session?.user ?? null
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // Verified with the auth server (lib/supabase/verify-session.ts).
+  const session = (await supabase.auth.getSession()).data.session ?? null
+  const user = session?.user ?? null
+  if (!user || !session?.access_token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const caller: ThinkCaller = { userId: user.id, accessToken: session.access_token }
 
   let body: Record<string, unknown>
   try {
@@ -86,7 +96,7 @@ export async function handleThink(req: NextRequest, cfg: ThinkConfig) {
   let output: Record<string, unknown> = {}
   let success = false
   try {
-    const result = await cfg.execute(decision, body, user.id)
+    const result = await cfg.execute(decision, body, user.id, caller)
     output = result.output
     success = result.success
   } catch (err) {

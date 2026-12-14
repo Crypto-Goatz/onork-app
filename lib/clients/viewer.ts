@@ -37,7 +37,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/connect/service-client'
 import { isOwnerEmail } from '@/lib/owner'
-import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { verifyAppJwt, bearer, isLocationUser } from '@/lib/auth/app-jwt'
 
 export interface ClientRow {
   locationId: string
@@ -86,6 +86,11 @@ export async function resolveAgencyViewer(req?: { headers: { get(name: string): 
   // stronger than looking one up: there is no row to be missing.
   if (req) {
     const claims = verifyAppJwt(bearer(req))
+    if (claims.ok && isLocationUser(claims.claims)) {
+      // A client's own staff inside one sub-account is not the agency
+      // (2026-12-13): no roster, no wallet, no upgrades.
+      return { ok: false, reason: 'no-agency', message: 'This is available to the agency account only.' }
+    }
     if (claims.ok) {
       jwtCompanyId = claims.claims.companyId
       email = claims.claims.email ?? null
@@ -192,7 +197,8 @@ export async function resolveAgencyViewer(req?: { headers: { get(name: string): 
     viewer: {
       userId,
       email,
-      isOwner: isOwnerEmail(email),
+      // Owner only from a verified 0n session: the app JWT's email is whatever the CRM user typed.
+      isOwner: !jwtCompanyId && isOwnerEmail(email),
       companyId: agency.company_id,
       companyName: agency.company_name ?? null,
       clients,

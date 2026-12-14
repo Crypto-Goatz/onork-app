@@ -3,6 +3,7 @@
  *
  * Returns: { name, used_by: [...], meta: {...} }
  */
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextResponse } from 'next/server'
 import { getDbByRef, DISPATCH_CACHE_HEADERS, withDispatchMeta } from '@/lib/dispatch'
 
@@ -13,6 +14,8 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ ref: string }> },
 ) {
+  // Internal inventory: admins only (2026-12-13).
+  if (!(await verifyAdmin()).ok) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
   const { ref } = await params
   try {
     const row = await getDbByRef(ref)

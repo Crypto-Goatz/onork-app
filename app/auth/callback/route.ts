@@ -42,7 +42,14 @@ import { NextResponse, after } from 'next/server'
 import { tagConfirmed } from '@/lib/auth/confirm-email'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdmin } from '@supabase/supabase-js'
-import { postSignupProvision, kickOffBackgroundProvision } from '@/lib/provision/post-signup'
+import { postSignupProvision, kickOffBackgroundProvision, linkFamilyLocationOnConfirm } from '@/lib/provision/post-signup'
+import { ensureLocationInstall } from '@/lib/crm/location-token'
+import { attributionFromCookies } from '@/lib/analytics/attribution'
+import {
+  isFreshEmailConfirmation,
+  isNewOAuthAccount,
+  recordSignUpConversion,
+} from '@/lib/analytics/sign-up-conversion'
 
 // after() callbacks (background CRM sub-location provisioning) are bounded by maxDuration.
 export const maxDuration = 60
@@ -131,7 +138,40 @@ export async function GET(request: Request) {
     const admin = createAdmin(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
     const { data: profile } = await admin.from('profiles').select('crm_contact_id, crm_location_id').eq('id', user.id).maybeSingle()
     if (profile?.crm_contact_id) after(() => tagConfirmed(String(profile.crm_contact_id)))
-    if (!profile?.crm_location_id) after(() => kickOffBackgroundProvision(user.id))
+    if (!profile?.crm_location_id) {
+      // A family address (lib/family-locations) links to its shared location
+      // only NOW, after the click proved the address: sign-up no longer links
+      // an unconfirmed one. Linked before the redirect so /welcome sees it.
+      const familyLocationId = await linkFamilyLocationOnConfirm(user.id).catch((err) => {
+        console.error('[auth/callback] family link threw:', err)
+        return null
+      })
+      if (familyLocationId) {
+        after(() =>
+          ensureLocationInstall(familyLocationId).then(
+            () => undefined,
+            (err) => console.error('[auth/callback] location-token mint threw:', err),
+          ),
+        )
+      } else {
+        after(() => kickOffBackgroundProvision(user.id))
+      }
+    }
+    /*
+      THE sign_up CONVERSION. This branch also serves any later magic-link
+      sign-in of an old account, so it fires only when verifyOtp has JUST set
+      the confirmation time. Attribution is read from the audit row the sign-up
+      form wrote, not from this browser: the click is often on another device.
+      Once per user, never for the smoke test's accounts, never with the email.
+    */
+    if (isFreshEmailConfirmation(user)) {
+      after(() =>
+        recordSignUpConversion({ userId: user.id, email: user.email, method: 'email' }).then(
+          () => undefined,
+          (err) => console.error('[sign_up] threw:', err),
+        ),
+      )
+    }
     const dest = next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : '/welcome'
     return NextResponse.redirect(new URL(dest, origin))
   }
@@ -344,6 +384,15 @@ export async function GET(request: Request) {
   }
 
   // ── 3. Post-signup provisioning (idempotent on re-runs) ──────
+  //
+  // A NEW account here is an OAuth sign-up: the exchange just created the user.
+  // Its attribution is this browser's own (same tab, seconds after the sign-up
+  // page): the hand-off cookie the sign-up page wrote, else the layout's touch
+  // cookie and gtag's cookies. It goes on the audit row and with the sign_up
+  // conversion, which fires once, after the redirect, never with the email.
+  const oauthProvider = user.identities?.find((i) => i.provider !== 'email')?.provider
+  const newAccount = isNewOAuthAccount(user)
+  const signupAttribution = newAccount ? attributionFromCookies(request.headers.get('cookie')) : null
   try {
     const fullName =
       (user.user_metadata?.full_name as string) ||
@@ -354,10 +403,8 @@ export async function GET(request: Request) {
       email: user.email || '',
       fullName,
       company: (user.user_metadata?.company as string) || null,
-      source:
-        user.identities?.find((i) => i.provider !== 'email')?.provider
-          ? `oauth-${user.identities.find((i) => i.provider !== 'email')!.provider}`
-          : '0ncore-signup',
+      source: oauthProvider ? `oauth-${oauthProvider}` : '0ncore-signup',
+      attribution: signupAttribution,
     })
     // Keep the lambda alive past the redirect response so the CRM
     // sub-location provision actually completes (PF-018 territory).
@@ -367,6 +414,15 @@ export async function GET(request: Request) {
   } catch (err) {
     console.error('[auth/callback] postSignupProvision threw:', err)
     // Continue — don't block login on provisioning hiccups
+  }
+  if (newAccount) {
+    const method = oauthProvider === 'linkedin_oidc' ? 'linkedin' : oauthProvider || 'email'
+    after(() =>
+      recordSignUpConversion({ userId: user.id, email: user.email, method, attribution: signupAttribution }).then(
+        () => undefined,
+        (err) => console.error('[sign_up] threw:', err),
+      ),
+    )
   }
 
   // ── 4. Decide where to land ──────────────────────────────────

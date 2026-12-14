@@ -17,6 +17,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { resolveUserLocation } from '@/lib/crm/user-location'
+import { canUseLocation } from '@/lib/crm/owned-locations'
 import { createClient } from '@supabase/supabase-js'
 import { validateToken } from '@/lib/0n-token'
 
@@ -80,6 +82,20 @@ export async function POST(req: NextRequest) {
     .eq('id', ctx.userId)
     .maybeSingle()
 
+  // THE LOCATION, re-checked (security review 2026-12-12). The authenticated
+  // role could UPDATE location_id on its own api_tokens rows, so the bound id
+  // on a handoff row is a claim, not a fact: it is used only when this person
+  // owns it. Otherwise their own location — and never the house account for a
+  // non-admin, even when it sits on the profile (lib/crm/user-location.ts).
+  const own = await resolveUserLocation({ userId: ctx.userId })
+  const bound = (ctx.locationId || '').trim()
+  const locationId: string | null =
+    !('error' in own)
+      ? own.locationId
+      : bound && bound !== 'unbound' && (await canUseLocation(ctx.userId, bound))
+        ? bound
+        : null
+
   // What the customer owns, so the destination can switch features on without a
   // second lookup. This is the same list the extension gets.
   const { data: addons } = await sb
@@ -98,7 +114,7 @@ export async function POST(req: NextRequest) {
       tierLevel: profile?.tier_level ?? 0,
       plan: profile?.plan ?? 'free',
       isVip: Boolean(profile?.is_vip),
-      locationId: profile?.crm_location_id ?? ctx.locationId ?? null,
+      locationId,
       agencyId: profile?.crm_agency_id ?? null,
     },
     products: (addons || []).map((a) => ({

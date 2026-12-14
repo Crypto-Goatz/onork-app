@@ -30,10 +30,14 @@ export async function POST(req: NextRequest) {
   const user = (await supabase.auth.getSession()).data.session?.user ?? null
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json()
+  const body = await req.json().catch(() => ({}))
+  // The row is always the caller's own: ids from the body are dropped and
+  // user_id is set last (2026-12-13).
+  const { id: _id, user_id: _uid, created_at: _c, ...fields } = (body && typeof body === 'object') ? body : ({} as Record<string, unknown>)
+  void _id; void _uid; void _c
   const { data, error } = await admin.from('bot_settings').upsert({
+    ...fields,
     user_id: user.id,
-    ...body,
   }, { onConflict: 'user_id' }).select().single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

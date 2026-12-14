@@ -8,11 +8,45 @@
  *   - Internal calls (session cookie)
  */
 
+import { safeEqual } from '@/lib/security/guards'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { executeBridge, type BridgeRequest, type BridgeResult } from '@/lib/agent-bridge'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { resolveUserLocation } from '@/lib/crm/user-location'
 
-const WEBHOOK_SECRET = process.env.CRM_WEBHOOK_SECRET || process.env.CRM_MARKETPLACE_SHARED_SECRET || ''
+// Its own secret only: the marketplace shared secret is a different credential (2026-12-13).
+const WEBHOOK_SECRET = process.env.CRM_WEBHOOK_SECRET || ''
+
+/**
+ * The CRM keys that may drive this route by header. The same list
+ * app/api/workflows/blog-to-social uses. 2026-12-12: ANY x-crm-pit value was
+ * accepted unchecked, which made this unauthenticated execution against any
+ * location by naming it in the body (live probe: a fake key got past auth).
+ */
+function knownPits(): string[] {
+  return [
+    process.env.CRM_PIT_RAW,
+    process.env.CRM_PIT_ROCKETOPP,
+    process.env.CRM_PIT,
+    process.env.CRM_AGENCY_PIT_NEW,
+  ].filter((v): v is string => typeof v === 'string' && v.length > 0)
+}
+
+/**
+ * The location a signed-in person acts on: a named one only if they own it,
+ * otherwise their own (house default for admins only).
+ */
+async function sessionLocation(userId: string, named: unknown): Promise<{ locationId: string } | { status: number; error: string }> {
+  const want = typeof named === 'string' ? named.trim() : ''
+  if (want) {
+    if (await canUseLocation(userId, want)) return { locationId: want }
+    return { status: 403, error: 'That CRM account is not connected to your 0nCore account.' }
+  }
+  const loc = await resolveUserLocation({ userId })
+  if ('error' in loc) return { status: 409, error: loc.message }
+  return { locationId: loc.locationId }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,7 +68,8 @@ export async function POST(req: NextRequest) {
 
     if (webhookSecret) {
       // CRM Agent Studio webhook format
-      if (WEBHOOK_SECRET && webhookSecret !== WEBHOOK_SECRET) {
+      // Fail CLOSED: with no secret configured, any header value used to pass.
+      if (!WEBHOOK_SECRET || !safeEqual(webhookSecret, WEBHOOK_SECRET)) {
         return NextResponse.json({ error: 'Invalid webhook secret' }, { status: 401 })
       }
 
@@ -52,7 +87,10 @@ export async function POST(req: NextRequest) {
         action = body.action
       }
     } else if (crmPit) {
-      // PIT-based auth — locationId must be in body
+      // PIT-based auth — only our own keys; locationId must be in body
+      if (!knownPits().includes(crmPit)) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      }
       locationId = body.locationId
       intent = body.intent
       action = body.action
@@ -69,14 +107,9 @@ export async function POST(req: NextRequest) {
       }
       userId = user.id
 
-      // Get user's locationId from profile
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('crm_location_id')
-        .eq('id', user.id)
-        .single()
-
-      locationId = body.locationId || profile?.crm_location_id
+      const loc = await sessionLocation(user.id, body.locationId)
+      if ('error' in loc) return NextResponse.json({ error: loc.error }, { status: loc.status })
+      locationId = loc.locationId
       intent = body.intent
       action = body.action
       contactId = body.contactId
@@ -86,15 +119,13 @@ export async function POST(req: NextRequest) {
       const supabase = await createClient()
       const user = (await supabase.auth.getSession()).data.session?.user ?? null
 
-      if (user) {
-        userId = user.id
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('crm_location_id')
-          .eq('id', user.id)
-          .single()
-        locationId = body.locationId || profile?.crm_location_id
+      if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
       }
+      userId = user.id
+      const loc = await sessionLocation(user.id, body.locationId)
+      if ('error' in loc) return NextResponse.json({ error: loc.error }, { status: loc.status })
+      locationId = loc.locationId
 
       intent = body.intent
       action = body.action

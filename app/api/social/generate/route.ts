@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { askOn3 } from '@/lib/ai/on3'
 
 interface GenerateRequest {
   topic: string
@@ -84,9 +85,8 @@ IMPORTANT: Respond ONLY with valid JSON in this exact format, no other text:
 
 Use the platform keys exactly as given: ${platforms.join(', ')}`
 
-  // Try Groq first (free tier), fall back to Google Gemini
+  // Try Groq first (free tier), then 0n3 AI
   const groqKey = process.env.GROQ_API_KEY
-  const googleKey = process.env.GOOGLE_AI_API_KEY || process.env.GEMINI_API_KEY
 
   let responseText = ''
 
@@ -118,25 +118,11 @@ Use the platform keys exactly as given: ${platforms.join(', ')}`
     }
   }
 
-  // Fallback to Google Gemini
-  if (!responseText && googleKey) {
-    try {
-      const { GoogleGenAI } = await import('@google/genai')
-      const ai = new GoogleGenAI({ apiKey: googleKey })
-
-      const result = await ai.models.generateContent({
-        model: 'gemini-2.0-flash',
-        contents: prompt,
-        config: {
-          temperature: 0.7,
-          maxOutputTokens: 4000,
-        },
-      })
-
-      responseText = result.text || ''
-    } catch {
-      // Fall through
-    }
+  // (2026-12-14) No paid house key: when the free Groq line-up did not answer, 0n3 AI writes it for this person (their
+  // own AIs, then the free 0n3 conversation agent — lib/ai/on3.ts).
+  if (!responseText) {
+    const a = await askOn3({ email: user.email, userId: user.id, request: prompt, format: 'json', kind: 'write' })
+    if (a.ok) responseText = a.text
   }
 
   // If no AI available, generate template content

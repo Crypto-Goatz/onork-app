@@ -17,10 +17,13 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { timingSafeEqual } from 'crypto'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
 import { scoreContent } from '@/lib/vpis/formula'
 import { postToLinkedIn, isLinkedInReady } from '@/lib/linkedin-api'
+import { resolveToken } from '@/lib/0n-token'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -46,15 +49,61 @@ async function groqGenerate(system: string, user: string): Promise<string> {
 
 const VIBE_RULES = `Short sentences. Each line stands alone. Zero corporate vocabulary (never: leverage, synergy, stakeholder, utilize, robust, innovative, cutting-edge, game-changer). Casual certainty. No hashtags. No links in post body. End with specific practitioner question (never "thoughts?" or "agree?"). Use numbers, dollar amounts, time references.`
 
-export async function POST(req: NextRequest) {
-  // Verify API key
-  const authHeader = req.headers.get('authorization')
-  const token = authHeader?.replace('Bearer ', '')
-  // For now, accept any valid 0n_ token or the service key
-  // TODO: validate against user's subscription tier
+/** A signed-in admin (lib/admin-gate) or the internal dispatch secret. */
+async function houseCaller(req: NextRequest): Promise<boolean> {
+  const secret = process.env.INTERNAL_DISPATCH_SECRET || ''
+  const presented = req.headers.get('x-internal-secret') || ''
+  if (secret && presented && presented.length === secret.length && timingSafeEqual(Buffer.from(presented), Buffer.from(secret))) return true
+  return (await verifyAdmin()).ok
+}
 
-  const body = await req.json()
+/**
+ * WHO IS CALLING. Until 2026-12-12 this route read the Authorization header and
+ * never checked it, so anyone on the internet could queue text under any
+ * user_id and then 'approve' it with publish_now — posting it on that person's
+ * LinkedIn with their stored OAuth token — write opportunities into the house
+ * CRM with the house key ('crm-sync'), or overwrite anyone's bot settings and
+ * get a fresh api_key back ('register-account'). Security review 2026-12-12.
+ *
+ *   house — the internal dispatch secret (the crons, admin/linkedin-queue) or a
+ *           signed-in admin. May name any user_id. The only caller that may
+ *           touch the house CRM (pushToCRMPipeline, 'crm-sync').
+ *   user  — a Supabase session or a valid 0n_ key (the /api/mcp tool forwards
+ *           the caller's key). Acts on THEIR OWN id only; a body user_id that
+ *           names someone else is refused, and every bot_queue / bot_settings
+ *           read or write is filtered to that id.
+ *   anyone else gets 401.
+ */
+type Caller = { kind: 'house' } | { kind: 'user'; userId: string }
+
+async function identifyCaller(req: NextRequest): Promise<Caller | null> {
+  if (await houseCaller(req)) return { kind: 'house' }
+  const serverSupabase = await createServerClient()
+  const sessionUser = (await serverSupabase.auth.getSession()).data.session?.user ?? null
+  if (sessionUser) return { kind: 'user', userId: sessionUser.id }
+  const raw = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim()
+  if (raw.startsWith('0n_')) {
+    const r = await resolveToken(raw)
+    if (r.valid && r.userId) return { kind: 'user', userId: r.userId }
+  }
+  return null
+}
+
+export async function POST(req: NextRequest) {
+  const caller = await identifyCaller(req)
+  if (!caller) return NextResponse.json({ error: 'Please sign in first.' }, { status: 401 })
+  const isHouse = caller.kind === 'house'
+
+  const body = await req.json().catch(() => ({}))
   const action = body.action || req.nextUrl.searchParams.get('action') || 'generate-post'
+
+  // The user this call acts for. A user caller is always themselves.
+  const named = typeof body.user_id === 'string' ? body.user_id.trim() : ''
+  if (caller.kind === 'user' && named && named !== caller.userId) {
+    return NextResponse.json({ error: 'You can only act on your own account.' }, { status: 403 })
+  }
+  const actingUserId: string = caller.kind === 'user' ? caller.userId : named
+  const houseOnly = () => NextResponse.json({ error: 'Admins only.' }, { status: 403 })
 
   try {
     switch (action) {
@@ -89,6 +138,7 @@ export async function POST(req: NextRequest) {
 
         // Save to queue
         const { data: queued } = await supabase.from('bot_queue').insert({
+          ...(actingUserId ? { user_id: actingUserId } : {}),
           content_type: 'post', content_text: bestText,
           vpis_score: bestScores?.adjusted_score, hook_score: bestScores?.hook,
           emotion_score: bestScores?.emotion, platform_score: bestScores?.platform,
@@ -145,6 +195,10 @@ export async function POST(req: NextRequest) {
 
       case 'feedback': {
         const { queue_id, predicted_score, actual_score, score_delta, likes, comments, shares, impressions, patterns_fired, hook_archetype } = body
+        if (!isHouse) {
+          const { data: mine } = await supabase.from('bot_queue').select('id').eq('id', queue_id).eq('user_id', actingUserId).maybeSingle()
+          if (!mine) return NextResponse.json({ error: 'Post not found' }, { status: 404 })
+        }
 
         await supabase.from('bot_engagement').insert({
           queue_id, predicted_score, actual_engagement_score: actual_score,
@@ -176,6 +230,8 @@ export async function POST(req: NextRequest) {
       }
 
       case 'weekly-report': {
+        // Reads every account's queue and engagement: house only.
+        if (!isHouse) return houseOnly()
         const { account_id, week_ending } = body
 
         // Get this week's data
@@ -212,15 +268,17 @@ export async function POST(req: NextRequest) {
 
       case 'publish': {
         // Publish an approved post to LinkedIn using the user's own OAuth token
-        const { queue_id, user_id } = body
+        const { queue_id } = body
+        const user_id = actingUserId
 
         if (!user_id) return NextResponse.json({ error: 'user_id required' }, { status: 400 })
 
-        // Get the post from queue
+        // Get the post from queue — the acting user's own row.
         const { data: post } = await supabase.from('bot_queue')
           .select('content_text, content_type, status')
           .eq('id', queue_id)
-          .single()
+          .eq('user_id', user_id)
+          .maybeSingle()
 
         if (!post) return NextResponse.json({ error: 'Post not found' }, { status: 404 })
         if (post.status !== 'approved' && post.status !== 'pending_approval') {
@@ -235,6 +293,7 @@ export async function POST(req: NextRequest) {
           await supabase.from('bot_queue')
             .update({ status: 'posted', posted_at: new Date().toISOString() })
             .eq('id', queue_id)
+            .eq('user_id', user_id)
 
           return NextResponse.json({
             success: true,
@@ -248,14 +307,18 @@ export async function POST(req: NextRequest) {
 
       case 'auto-publish': {
         // Auto-publish: checks score threshold + user setting, publishes if eligible
-        // Called by cron or after approval timeout
-        const { queue_id, user_id, auto_approve_threshold = 85 } = body
+        // Called by cron or after approval timeout — house only, since it also
+        // writes the house CRM pipeline.
+        if (!isHouse) return houseOnly()
+        const { queue_id, auto_approve_threshold = 85 } = body
+        const user_id = actingUserId
         if (!user_id || !queue_id) return NextResponse.json({ error: 'user_id and queue_id required' }, { status: 400 })
 
         const { data: post } = await supabase.from('bot_queue')
           .select('content_text, content_type, vpis_score, status')
           .eq('id', queue_id)
-          .single()
+          .eq('user_id', user_id)
+          .maybeSingle()
 
         if (!post) return NextResponse.json({ error: 'Post not found' }, { status: 404 })
         if (post.status !== 'pending_approval') return NextResponse.json({ skipped: true, reason: `Status is ${post.status}` })
@@ -288,12 +351,21 @@ export async function POST(req: NextRequest) {
 
       case 'approve': {
         // Manual approve + optional immediate publish
-        const { queue_id, user_id, publish_now = false } = body
+        const { queue_id, publish_now = false } = body
+        const user_id = actingUserId
         if (!queue_id) return NextResponse.json({ error: 'queue_id required' }, { status: 400 })
 
-        await supabase.from('bot_queue')
+        // The acting user's own row only; a house caller approves the row as
+        // named, and publishes as the user it names (the row's owner).
+        let approveQ = supabase.from('bot_queue')
           .update({ status: 'approved', approved_at: new Date().toISOString() })
           .eq('id', queue_id)
+        if (!isHouse) approveQ = approveQ.eq('user_id', actingUserId)
+        const { data: approved } = await approveQ.select('id, user_id').maybeSingle()
+        if (!approved) return NextResponse.json({ error: 'Post not found' }, { status: 404 })
+        if (isHouse && user_id && approved.user_id && approved.user_id !== user_id) {
+          return NextResponse.json({ error: 'That post belongs to a different user.' }, { status: 409 })
+        }
 
         if (publish_now && user_id) {
           const { data: post } = await supabase.from('bot_queue')
@@ -307,7 +379,8 @@ export async function POST(req: NextRequest) {
               await supabase.from('bot_queue')
                 .update({ status: 'posted', posted_at: new Date().toISOString() })
                 .eq('id', queue_id)
-              await pushToCRMPipeline(user_id, queue_id, post, 'Posted')
+              // The house CRM pipeline: written for house callers only.
+              if (isHouse) await pushToCRMPipeline(user_id, queue_id, post, 'Posted')
               return NextResponse.json({ approved: true, published: true, post_id: result.postId })
             }
             return NextResponse.json({ approved: true, published: false, error: result.error })
@@ -321,10 +394,11 @@ export async function POST(req: NextRequest) {
         // Pull engagement data for a posted item
         const { queue_id } = body
 
-        const { data: post } = await supabase.from('bot_queue')
+        let engagementQ = supabase.from('bot_queue')
           .select('content_text, vpis_score, posted_at, linkedin_post_id')
           .eq('id', queue_id)
-          .single()
+        if (!isHouse) engagementQ = engagementQ.eq('user_id', actingUserId)
+        const { data: post } = await engagementQ.maybeSingle()
 
         if (!post) return NextResponse.json({ error: 'Post not found' }, { status: 404 })
 
@@ -353,8 +427,11 @@ export async function POST(req: NextRequest) {
       }
 
       case 'crm-sync': {
-        // Sync a queue item to CRM pipeline as an opportunity
-        const { queue_id, user_id, stage = 'Pending Approval' } = body
+        // Sync a queue item to CRM pipeline as an opportunity — the HOUSE
+        // pipeline, with the house key: house callers only.
+        if (!isHouse) return houseOnly()
+        const { queue_id, stage = 'Pending Approval' } = body
+        const user_id = actingUserId
         if (!queue_id || !user_id) return NextResponse.json({ error: 'queue_id and user_id required' }, { status: 400 })
 
         const { data: post } = await supabase.from('bot_queue')
@@ -368,27 +445,20 @@ export async function POST(req: NextRequest) {
       }
 
       case 'status': {
-        // Check if LinkedIn is connected for a user
-        const { user_id } = body
-        if (!user_id) {
-          // Try to get from session
-          const serverSupabase = await createServerClient()
-          const { data: { session } } = await serverSupabase.auth.getSession()
-  const user = session?.user ?? null
-          if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-          const status = await isLinkedInReady(user.id)
-          return NextResponse.json(status)
-        }
-
-        const status = await isLinkedInReady(user_id)
+        // Is LinkedIn connected for the acting user (a user caller: themselves)?
+        if (!actingUserId) return NextResponse.json({ error: 'user_id required' }, { status: 400 })
+        const status = await isLinkedInReady(actingUserId)
         return NextResponse.json(status)
       }
 
       case 'register-account': {
         const {
-          user_id, ghl_location_id, icp_description, value_prop,
+          ghl_location_id, icp_description, value_prop,
           target_keywords, brand_voice, tier = 'starter',
         } = body
+        // Always the acting user: a user caller registers (and gets the
+        // api_key for) their own account only.
+        const user_id = actingUserId
         if (!user_id) return NextResponse.json({ error: 'user_id required' }, { status: 400 })
 
         const apiKey = `0n_${crypto.randomUUID().replace(/-/g, '')}`
@@ -416,6 +486,12 @@ export async function POST(req: NextRequest) {
       }
 
       case 'schedule-post': {
+        // House account (CRM_PIT_RAW / CRM_PIT_ROCKETOPP) Social Planner write,
+        // with a caller-chosen location_id or the house CRM_LOCATION_ID. This
+        // route checks no credential at all, so until 2026-12-12 anyone on the
+        // internet could schedule posts on the house LinkedIn — or on any
+        // location that key reaches. Admin session or the internal secret only.
+        if (!isHouse) return houseOnly()
         const { queue_id, linkedin_account_id, post_text, scheduled_time, location_id } = body
         if (!queue_id || !linkedin_account_id || !post_text) {
           return NextResponse.json({ error: 'queue_id, linkedin_account_id, post_text required' }, { status: 400 })
@@ -467,13 +543,17 @@ export async function POST(req: NextRequest) {
       }
 
       case 'post-comment': {
-        const { target_post_url, comment_text, linkedin_account_id, user_id, bot_config_id } = body
+        const { target_post_url, comment_text, linkedin_account_id, bot_config_id } = body
+        const user_id = actingUserId
         if (!target_post_url || !comment_text) {
           return NextResponse.json({ error: 'target_post_url and comment_text required' }, { status: 400 })
         }
         if (!user_id || !bot_config_id) {
           return NextResponse.json({ error: 'user_id and bot_config_id required' }, { status: 400 })
         }
+        // The bot config must be this user's own.
+        const { data: cfg } = await supabase.from('bot_settings').select('id').eq('id', bot_config_id).eq('user_id', user_id).maybeSingle()
+        if (!cfg) return NextResponse.json({ error: 'That bot config is not yours.' }, { status: 403 })
 
         // CRM Social Planner doesn't post comments — queue for Chrome extension dispatch
         const { data, error } = await supabase.from('bot_queue').insert({

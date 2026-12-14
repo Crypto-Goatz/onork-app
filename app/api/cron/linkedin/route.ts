@@ -6,6 +6,8 @@
 // { "path": "/api/cron/linkedin", "schedule": "0 10 * * 2,3,4" }
 // (10:00 UTC = 6am ET on Tue/Wed/Thu)
 
+import { isCronRequest, cronUnauthorized } from '@/lib/security/guards'
+import { verifyAdmin } from '@/lib/admin-gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
@@ -18,6 +20,8 @@ const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://0ncore.com'
 
 export async function GET(req: NextRequest) {
+  // Vercel cron (Bearer CRON_SECRET) or a signed-in admin only (2026-12-13).
+  if (!isCronRequest(req) && !(await verifyAdmin()).ok) return cronUnauthorized()
   // Verify cron secret
   const authHeader = req.headers.get('authorization')
   if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
@@ -62,11 +66,13 @@ export async function GET(req: NextRequest) {
         const hookArchetype = archetypes[Math.floor(Math.random() * archetypes.length)]
 
         // Generate via the linkedin-bot API
+        // The internal secret: /api/linkedin-bot refuses unauthenticated callers.
         const genRes = await fetch(`${SITE_URL}/api/linkedin-bot`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-internal-secret': process.env.INTERNAL_DISPATCH_SECRET || '' },
           body: JSON.stringify({
             action: 'generate-post',
+            user_id: user.user_id,
             topic,
             hook_archetype: hookArchetype,
             icp_context: user.icp_description || '',
@@ -98,7 +104,7 @@ export async function GET(req: NextRequest) {
             try {
               await fetch(`${SITE_URL}/api/linkedin-bot`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'x-internal-secret': process.env.INTERNAL_DISPATCH_SECRET || '' },
                 body: JSON.stringify({
                   action: 'auto-publish',
                   queue_id: genData.queue_id,

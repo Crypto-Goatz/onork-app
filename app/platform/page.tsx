@@ -23,9 +23,12 @@ import TriggerBurst from '@/components/home/TriggerBurst'
 import AnimatedGrid from '@/components/animated-grid'
 import AnimatedConnectors from '@/components/animated-connectors'
 import { SITE, orgRef, siteNodes, graph, jsonLdScript } from '@/lib/seo/jsonld'
+import { CRM_PLAN_NOTE, PRICING_HREF, SIGNUP_CTA, SIGNUP_HREF } from '@/lib/offer'
 
 export const metadata: Metadata = {
-  title: '0nCore Platform — One Place. Everywhere.',
+  // Absolute: the layout template would otherwise append a second " · 0nCore".
+  title: { absolute: '0nCore Platform — One Place. Everywhere.' },
+  alternates: { canonical: `${SITE}/platform` },
   description:
     'Add it one place. Have it everywhere. 0nCore syncs your tasks, contacts, emails, calendar, and AI across every tool you use — in real time.',
 }
@@ -155,14 +158,8 @@ const JSON_LD = graph(
       'The AI business operating system. One command surface across your CRM, calendar, inbox, social channels, phone, payments and website.',
     publisher: orgRef,
     featureList: CAPABILITIES.map((c) => c.title),
-    offers: {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'USD',
-      availability: 'https://schema.org/InStock',
-      url: `${SITE}/pricing`,
-      description: 'Free to install — pay only for what runs.',
-    },
+    // No Offer (2026-12-12): a "$0 … free to install" offer beside "your CRM"
+    // reads as a free CRM. Prices live on /pricing only.
   },
 )
 
@@ -199,11 +196,11 @@ export default function PlatformPage() {
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <Link
-                  href="/signup"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#7ed957] px-7 py-3 text-base font-bold text-[#020810] shadow-[0_0_32px_rgba(126,217,87,0.4)] transition-transform hover:scale-[1.02]"
+                  href={SIGNUP_HREF}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 text-balance rounded-xl bg-[#7ed957] px-7 py-3 text-center text-base font-bold text-[#020810] shadow-[0_0_32px_rgba(126,217,87,0.4)] transition-transform hover:scale-[1.02]"
                 >
-                  Start free
-                  <ArrowRight className="h-4 w-4" />
+                  {SIGNUP_CTA}
+                  <ArrowRight className="h-4 w-4 shrink-0" />
                 </Link>
                 <Link
                   href="/install"
@@ -318,23 +315,25 @@ export default function PlatformPage() {
             </span>
           </h2>
           <p className="mx-auto max-w-xl text-white/65">
-            Live now. Free tier, no credit card. Connect your tools and watch everything sync.
+            Live now. Connect your tools and watch everything sync.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <Link
-              href="/signup"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#7ed957] px-7 py-3 text-base font-bold text-[#020810] shadow-[0_0_32px_rgba(126,217,87,0.4)] transition-transform hover:scale-[1.02]"
+              href={SIGNUP_HREF}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 text-balance rounded-xl bg-[#7ed957] px-7 py-3 text-center text-base font-bold text-[#020810] shadow-[0_0_32px_rgba(126,217,87,0.4)] transition-transform hover:scale-[1.02]"
             >
-              Start free
-              <ArrowRight className="h-4 w-4" />
+              {SIGNUP_CTA}
+              <ArrowRight className="h-4 w-4 shrink-0" />
             </Link>
             <Link
-              href="/pricing"
+              href={PRICING_HREF}
               className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.03] px-7 py-3 text-base font-semibold text-white backdrop-blur transition-colors hover:border-[#7ed957]/40 hover:text-[#7ed957]"
             >
               See pricing
             </Link>
           </div>
+          {/* Verbatim, never paraphrased (lib/offer.ts). */}
+          <p className="text-sm text-white/65">{CRM_PLAN_NOTE}</p>
         </div>
       </section>
 

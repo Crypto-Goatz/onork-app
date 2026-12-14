@@ -13,6 +13,8 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdmin } from '@supabase/supabase-js'
+import { canUseLocation } from '@/lib/crm/owned-locations'
+import { isHouseLocation } from '@/lib/crm/house-locations'
 
 const admin = createAdmin(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -27,6 +29,12 @@ export interface AuthContext {
   businessName: string
   fullName: string
   hasLocation: boolean
+  /**
+   * Set when the request named a location (x-location-id) this person does
+   * not own. Routes that would otherwise serve the profile's own account under
+   * the named account's label must refuse with 403 instead.
+   */
+  refusedLocationId?: string
 }
 
 /**
@@ -46,13 +54,32 @@ export async function getAuthContext(request?: Request): Promise<AuthContext | n
 
   const { data: profile } = await admin
     .from('profiles')
-    .select('crm_location_id, tier_level, business_name, full_name, email')
+    .select('crm_location_id, tier_level, business_name, full_name, email, is_admin')
     .eq('id', user.id)
     .single()
 
-  // Location: header override > profile > empty
-  const headerLocation = request?.headers?.get('x-location-id') || ''
-  const resolvedLocation = headerLocation || profile?.crm_location_id || ''
+  // Location: header override (only one this person owns) > profile > empty.
+  //
+  // 2026-12-12: the header used to be trusted as sent, so any signed-in
+  // account could read another sub-account — the house account included —
+  // through /api/crm/data, /api/recap and /api/dashboard/stats by naming its
+  // id. Same class as the /api/crm/proxy hole closed 2026-11-24; same check.
+  //
+  // The house account is never a non-admin's, even when it sits on their
+  // profile (security review 2026-12-12; lib/crm/user-location.ts).
+  const headerLocation = (request?.headers?.get('x-location-id') || '').trim()
+  const rawProfileLocation = (profile?.crm_location_id || '').trim()
+  const profileLocation =
+    rawProfileLocation && isHouseLocation(rawProfileLocation) && profile?.is_admin !== true ? '' : rawProfileLocation
+  let resolvedLocation = profileLocation
+  let refusedLocationId: string | undefined
+  if (headerLocation && headerLocation !== profileLocation) {
+    if (await canUseLocation(user.id, headerLocation)) resolvedLocation = headerLocation
+    else {
+      refusedLocationId = headerLocation
+      console.warn(`[auth-context] refused x-location-id ${headerLocation}: not connected to user ${user.id}`)
+    }
+  }
 
   return {
     userId: user.id,
@@ -62,6 +89,7 @@ export async function getAuthContext(request?: Request): Promise<AuthContext | n
     businessName: profile?.business_name || '',
     fullName: profile?.full_name || '',
     hasLocation: !!resolvedLocation,
+    ...(refusedLocationId ? { refusedLocationId } : {}),
   }
 }
 

@@ -5,7 +5,7 @@
  * runtime env audit on the release checklist.
  */
 import { NextRequest, NextResponse } from 'next/server'
-import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { verifyAppJwt, bearer, isHouseAgencyAdmin } from '@/lib/auth/app-jwt'
 import { DEPRECATED_ENDPOINTS, locationsAtRisk } from '@/lib/crm/deprecations'
 import { pastedKeyExposure } from '@/lib/crm/pasted-key-fallback'
 
@@ -15,6 +15,7 @@ export const dynamic = 'force-dynamic'
 export async function GET(req: NextRequest) {
   const s = verifyAppJwt(bearer(req))
   if (!s.ok) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+  if (!isHouseAgencyAdmin(s.claims)) return NextResponse.json({ error: 'Not found.' }, { status: 404 })
 
   const { atRisk, safe } = await locationsAtRisk(s.claims.companyId)
   // Every location, not just this agency's connected ones. locationsAtRisk

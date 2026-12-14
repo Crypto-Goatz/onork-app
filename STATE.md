@@ -35,10 +35,13 @@ scope?)` picks an install **by the scope it actually holds** — the V2 agency a
 SaaS but **no `oauth.write`**, so asking for "an agency token" to mint a location token hands back
 one that cannot. That regression happened once already.
 
-Snapshot shipped at provisioning: `WHGzGLK0RKBFVAM439au` ("0nMCP Sub-Location - CORE ACCOUNT"),
-overridable via `CRM_MASTER_SNAPSHOT_ID`.
-⚠️ **TWO snapshots share that exact name.** The other is `EMpZfNjnGJStlBpYAHq6`. Confirm which is
-current — it is a one-env-var change, no deploy.
+Snapshot shipped at provisioning: **none unless `CRM_MASTER_SNAPSHOT_ID` is set** (no hardcoded
+default since 2026-12-12; the old default was not a clean client template). Unset means the account is
+created without one, the provisioning log says `NO SNAPSHOT`, and `/api/diagnostics` shows `warn`.
+Attaching a template later is a setting change, not a code change (the host applies it on the next
+deploy). The CRO9 preset (`lib/provision/brands.ts`, `CRO9_SNAPSHOT_ID`) follows the same rule.
+⚠️ **Two old snapshots share the name "0nMCP Sub-Location - CORE ACCOUNT"** (`WHGz…` and `EMpZ…`).
+Neither is for client use.
 
 ### 2a. Course Builder — and the duplicate that is RETIRED, NOT DELETED
 

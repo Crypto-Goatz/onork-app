@@ -24,6 +24,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyAppJwt, bearer } from '@/lib/auth/app-jwt'
+import { agencyCanUseLocation } from '@/lib/crm/app-jwt-location'
 import { crmGet, crmPost, crmPostRaw } from '@/lib/crm'
 import { findLocalLeads, type Lead } from '@/lib/leadscout/search'
 import { requireAddonAccess } from '@/lib/addons/guard'
@@ -77,6 +78,11 @@ export async function POST(req: NextRequest) {
   if (jwt.ok) {
     locationId = String(body.locationId || '').trim()
     if (!locationId) return NextResponse.json({ error: 'No account selected.' }, { status: 400 })
+    // One of THIS agency's own sub-accounts (2026-12-12: any app JWT could
+    // name any location, house included, and save contacts into it).
+    if (!(await agencyCanUseLocation(jwt.claims, locationId))) {
+      return NextResponse.json({ error: 'No such client on this agency.' }, { status: 404 })
+    }
   } else {
     // 401 signed out · 402 not entitled · 503 the check itself failed.
     const access = await requireAddonAccess('lead0n')
