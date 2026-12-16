@@ -2393,6 +2393,14 @@
   "app/widgets/[key]/embed.js/route.ts": {
    "access": "public",
    "why": "the embed script on clients' public websites: returns only the agency's own public widget copy and colours for a placement; never a token or contact"
+  },
+  "app/api/crm/modules/route.ts": {
+   "access": "user",
+   "why": "app JWT (verifyAppJwt) with an active CRM location; GET reads that location's modules, POST starts its Stripe checkout"
+  },
+  "app/api/crm/modules/confirm/route.ts": {
+   "access": "user",
+   "why": "app JWT with an active CRM location; confirms that location's own Stripe Checkout session before switching modules on"
   }
  }
 }
