@@ -8,6 +8,7 @@
  * The footer has been deriving this correctly all along; only this file
  * bypassed it. One source, not two.
  */
+import Script from 'next/script'
 import CATALOG from "@/lib/catalog-count.json";
 
 /**
@@ -32,7 +33,6 @@ import { Barlow_Condensed, Inter, JetBrains_Mono, Space_Grotesk } from "next/fon
 import { cn } from "@/lib/utils";
 import { Providers } from "@/components/providers";
 import { PublicNavWrapper } from "@/components/public-nav-wrapper";
-import { VoiceAIFloatingButton } from "@/components/voice-ai-floating";
 import { GroqBanner } from "@/components/GroqBanner";
 import { FxArm } from "@/components/fx/FxArm";
 import SiteBreadcrumbJsonLd from "@/components/seo/SiteBreadcrumbJsonLd";
@@ -189,7 +189,8 @@ export default async function RootLayout({
           </>
         )}
         {children}
-        {!isAppHost && <VoiceAIFloatingButton />}
+        {/* The 0n help chat (0n3.app/chat.js, 2026-12-15): answered by the 0nCore CRM house AI from the help center. Replaces the CRM voice-widget bubble, which opened an empty panel. */}
+        {!isAppHost && <Script src="https://0n3.app/chat.js" strategy="lazyOnload" />}
         </Providers>
       </body>
     </html>
