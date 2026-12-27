@@ -1,766 +1,288 @@
 'use client'
 
-import { useEffect, useState, useRef, useCallback } from 'react'
+/**
+ * 0nCore home — the face. Everything on this screen comes from 0n3 through
+ * /api/dashboard/on3 with the signed-in person's own token. Nothing here is a
+ * sample: a section with no data says so.
+ */
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import {
+  ArrowUpRight, Bot, Boxes, CornerDownLeft, FolderKanban, History, LayoutGrid, Loader2,
+  LogOut, Monitor, Plug, Plus, RefreshCw, ShieldCheck, Sparkles,
+} from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { RefreshCw, ChevronRight, X, TrendingUp, TrendingDown, BarChart3, Search, Eye, MousePointer, ArrowUpRight, ArrowDownRight, ToggleLeft, ToggleRight } from 'lucide-react'
 
-// ── Module types ────────────────────────────────────────────
-
-interface DashboardModule {
-  id: string
-  title: string
-  size: 'full' | 'half' | 'third'
-  visible: boolean
+interface Project { name: string; slug: string; updated: string; sessions: number }
+interface LeftOff { name: string; updated: string; by: string }
+interface Recent { who: string; project: string; last: string; when: string; active: boolean }
+interface Desk { machine: string; online: boolean; lastSeen: string }
+interface Hub {
+  connected: boolean; reason?: string; at?: string; name?: string; say?: string
+  apps?: string[]; crm?: { name: string }[]; projects?: Project[]; leftOff?: LeftOff[]
+  memoryCount?: number; sessionsSay?: string; recent?: Recent[]; desks?: Desk[]
 }
+interface Answer { ok: boolean; answer?: string; by?: string; cost?: string; ms?: number | null; error?: string }
 
-const DEFAULT_MODULES: DashboardModule[] = [
-  { id: 'stats', title: 'Stats Overview', size: 'full', visible: true },
-  { id: 'cro9', title: 'CRO9 Analytics', size: 'full', visible: true },
-  { id: 'actions', title: 'Quick Actions', size: 'third', visible: true },
-  { id: 'status', title: 'System Status', size: 'third', visible: true },
-  { id: 'activity', title: 'Recent Activity', size: 'half', visible: true },
-  { id: 'training', title: 'Training Center', size: 'half', visible: true },
-  { id: 'integrations', title: 'Integrations', size: 'third', visible: true },
-  { id: 'crm', title: 'CRM Overview', size: 'third', visible: true },
-]
+const ON3 = 'https://0n3.app'
+const CARD = 'bg-core-card border border-core-border rounded-xl p-5'
+const BTN_PRIMARY = 'inline-flex items-center gap-2 bg-core-green text-core-bg text-sm font-medium rounded-lg px-4 py-2 hover:bg-core-green-dim transition-all duration-150 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100'
+const BTN_GHOST = 'inline-flex items-center gap-1.5 text-core-text-dim hover:text-core-text hover:bg-core-card-hover rounded-lg px-3 py-1.5 text-sm font-medium transition-all duration-150'
 
-const STORAGE_KEY = '0ncore_dashboard_layout'
-
-// ── Main Component ──────────────────────────────────────────
-
-interface DashboardStats {
-  contacts: number
-  opportunities: number
-  conversations: number
-  pipelines: number
-  businessName?: string
-  tierLevel?: number
+function ago(iso: string): string {
+  const t = Date.parse(iso)
+  if (!t) return ''
+  const m = Math.max(0, Math.floor((Date.now() - t) / 60000))
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  if (m < 1440) return `${Math.floor(m / 60)} hr ago`
+  return `${Math.floor(m / 1440)} d ago`
 }
+const pretty = (s: string) => s.replace(/_/g, ' ')
 
 export default function DashboardHome() {
-  const [userName, setUserName] = useState('')
-  const [mcpStatus, setMcpStatus] = useState<'online' | 'offline' | 'checking'>('checking')
-  const [modules, setModules] = useState<DashboardModule[]>(DEFAULT_MODULES)
-  const [editMode, setEditMode] = useState(false)
-  const [dragId, setDragId] = useState<string | null>(null)
-  const [dragOverId, setDragOverId] = useState<string | null>(null)
-  const [stats, setStats] = useState<DashboardStats>({ contacts: 0, opportunities: 0, conversations: 0, pipelines: 0 })
-  const [activity, setActivity] = useState<{ text: string; meta: string; time: string; dot: string }[]>([])
-  const [kLayerCount, setKLayerCount] = useState(0)
-  const [refreshing, setRefreshing] = useState(false)
-  const [lastRefresh, setLastRefresh] = useState<string>('')
-  const [debugInfo, setDebugInfo] = useState<Record<string, unknown>>({})
-  const dragRef = useRef<HTMLDivElement | null>(null)
-  const supabase = createClient()
+  const [hub, setHub] = useState<Hub | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [ask, setAsk] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [answer, setAnswer] = useState<Answer | null>(null)
+  const [allApps, setAllApps] = useState(false)
+  const router = useRouter()
 
-  // CRO9 state
-  const [cro9Sites, setCro9Sites] = useState<{ id: string; domain: string; status: string; last_run_summary: Record<string, unknown> | null }[]>([])
-  const [cro9Tasks, setCro9Tasks] = useState<{ bucket: string; score: number; url: string; primary_keyword: string; status: string; clicks: number; impressions: number; position: number; ctr: number; ctr_gap: number }[]>([])
-  const [cro9Chart, setCro9Chart] = useState<{ date: string; clicks: number; impressions: number; position: number; ctr: number }[]>([])
-  const [cro9Toggles, setCro9Toggles] = useState<Record<string, boolean>>({
-    clicks: true,
-    impressions: true,
-    position: true,
-    ctr: false,
-    tasks: true,
-  })
-  const [cro9ActiveSite, setCro9ActiveSite] = useState<string | null>(null)
-  const [cro9Loading, setCro9Loading] = useState(false)
-
-  // Load saved layout
-  useEffect(() => {
+  const load = useCallback(async () => {
+    setLoading(true)
     try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        const parsed = JSON.parse(saved) as DashboardModule[]
-        // Merge with defaults (in case new modules added)
-        const ids = new Set(parsed.map(m => m.id))
-        const merged = [
-          ...parsed,
-          ...DEFAULT_MODULES.filter(m => !ids.has(m.id)),
-        ]
-        setModules(merged)
-      }
-    } catch { /* use defaults */ }
-  }, [])
-
-  // Save layout on change
-  const saveLayout = useCallback((newModules: DashboardModule[]) => {
-    setModules(newModules)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(newModules))
-  }, [])
-
-  const loadDashboardData = useCallback(async () => {
-    setRefreshing(true)
-
-    // MCP health
-    fetch('/api/0nmcp/health')
-      .then(r => r.json())
-      .then(d => setMcpStatus(d.status === 'offline' ? 'offline' : 'online'))
-      .catch(() => setMcpStatus('offline'))
-
-    // CRM stats
-    fetch('/api/dashboard/stats')
-      .then(r => r.json())
-      .then(d => {
-        if (d.stats) setStats(d.stats)
-        setDebugInfo({ locationId: d.locationId, pitAvailable: d.pitAvailable, debug: d.debug, error: d.error })
-      })
-      .catch((err) => { setDebugInfo({ fetchError: err.message }) })
-
-    // Activity from notifications
-    fetch('/api/notifications')
-      .then(r => r.json())
-      .then(d => {
-        const notifs = (d.notifications || []).slice(0, 5).map((n: { title: string; message: string; created_at: string; type: string }) => {
-          const ago = Math.floor((Date.now() - new Date(n.created_at).getTime()) / 60000)
-          const time = ago < 1 ? 'Just now' : ago < 60 ? `${ago}m ago` : ago < 1440 ? `${Math.floor(ago / 60)}h ago` : `${Math.floor(ago / 1440)}d ago`
-          return {
-            text: n.title,
-            meta: n.message.slice(0, 80),
-            time,
-            dot: n.type === 'success' ? 'green' : n.type === 'error' ? 'red' : 'blue',
-          }
-        })
-        setActivity(notifs)
-      })
-      .catch(() => {})
-
-    // K-layer count
-    const { data: { session: __sess } } = await supabase.auth.getSession()
-  const u = __sess?.user ?? null
-    if (u) {
-      const { data } = await supabase
-        .from('kb_content_queue')
-        .select('layer')
-        .eq('user_id', u.id)
-        .eq('status', 'active')
-      setKLayerCount(data?.length || 0)
+      const r = await fetch('/api/dashboard/on3', { cache: 'no-store' })
+      setHub(r.ok ? await r.json() : { connected: false, reason: r.status === 401 ? 'Your sign-in ended. Sign in again.' : `0nCore answered ${r.status}.` })
+    } catch {
+      setHub({ connected: false, reason: 'Could not reach 0nCore.' })
     }
+    setLoading(false)
+  }, [])
 
-    // CRO9 data
-    fetch('/api/cro9/sites')
-      .then(r => r.json())
-      .then(d => {
-        const sites = d.sites || []
-        setCro9Sites(sites)
-        if (sites.length > 0 && !cro9ActiveSite) {
-          setCro9ActiveSite(sites[0].id)
-          loadCro9SiteData(sites[0].id)
-        }
-      })
-      .catch(() => {})
+  useEffect(() => { load() }, [load])
 
-    setLastRefresh(new Date().toLocaleTimeString())
-    setTimeout(() => setRefreshing(false), 500)
-  }, [supabase, cro9ActiveSite])
-
-  const loadCro9SiteData = useCallback(async (siteId: string) => {
-    setCro9Loading(true)
+  async function send() {
+    const q = ask.trim()
+    if (!q || asking) return
+    setAsking(true); setAnswer(null)
     try {
-      const [tasksRes, chartRes] = await Promise.all([
-        fetch(`/api/cro9/sites/${siteId}/tasks?limit=10`).then(r => r.json()).catch(() => ({ tasks: [] })),
-        fetch(`/api/cro9/sites/${siteId}/chart`).then(r => r.json()).catch(() => ({ rows: [] })),
-      ])
-      setCro9Tasks(tasksRes.tasks || [])
-      setCro9Chart(chartRes.rows || [])
-    } catch {}
-    setCro9Loading(false)
-  }, [])
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session: __sess } }) => {
-      const user = __sess?.user ?? null;
-      if (user) {
-        setUserName(user.user_metadata?.full_name || user.email?.split('@')[0] || 'User')
-      }
-    })
-    loadDashboardData()
-  }, [supabase, loadDashboardData])
-
-  // ── Drag & Drop ─────────────────────────────────────────
-
-  function handleDragStart(e: React.DragEvent, id: string) {
-    setDragId(id)
-    e.dataTransfer.effectAllowed = 'move'
-    if (e.currentTarget instanceof HTMLElement) {
-      e.currentTarget.style.opacity = '0.4'
-      dragRef.current = e.currentTarget as HTMLDivElement
+      const r = await fetch('/api/dashboard/on3', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ask: q }) })
+      setAnswer(await r.json())
+    } catch {
+      setAnswer({ ok: false, error: 'Could not reach 0nCore.' })
     }
+    setAsking(false)
   }
 
-  function handleDragEnd(e: React.DragEvent) {
-    if (e.currentTarget instanceof HTMLElement) {
-      e.currentTarget.style.opacity = '1'
-    }
-    setDragId(null)
-    setDragOverId(null)
+  async function signOut() {
+    await createClient().auth.signOut()
+    router.push('/login')
   }
 
-  function handleDragOver(e: React.DragEvent, id: string) {
-    e.preventDefault()
-    e.dataTransfer.dropEffect = 'move'
-    if (id !== dragOverId) setDragOverId(id)
-  }
-
-  function handleDrop(e: React.DragEvent, targetId: string) {
-    e.preventDefault()
-    if (!dragId || dragId === targetId) return
-
-    const newModules = [...modules]
-    const fromIdx = newModules.findIndex(m => m.id === dragId)
-    const toIdx = newModules.findIndex(m => m.id === targetId)
-    if (fromIdx === -1 || toIdx === -1) return
-
-    const [moved] = newModules.splice(fromIdx, 1)
-    newModules.splice(toIdx, 0, moved)
-    saveLayout(newModules)
-    setDragId(null)
-    setDragOverId(null)
-  }
-
-  function toggleModule(id: string) {
-    const newModules = modules.map(m =>
-      m.id === id ? { ...m, visible: !m.visible } : m
-    )
-    saveLayout(newModules)
-  }
-
-  function cycleSize(id: string) {
-    const sizes: Array<'full' | 'half' | 'third'> = ['third', 'half', 'full']
-    const newModules = modules.map(m => {
-      if (m.id !== id) return m
-      const idx = sizes.indexOf(m.size)
-      return { ...m, size: sizes[(idx + 1) % sizes.length] }
-    })
-    saveLayout(newModules)
-  }
-
-  function resetLayout() {
-    saveLayout([...DEFAULT_MODULES])
-  }
-
-  // ── Module Size → Tailwind col-span ─────────────────────
-
-  function sizeToColSpan(size: string) {
-    switch (size) {
-      case 'full':  return 'col-span-3'
-      case 'half':  return 'col-span-2'
-      case 'third': return 'col-span-1'
-      default:      return 'col-span-1'
-    }
-  }
-
-  // ── Render Module Content ─────────────────────────────────
-
-  function renderModule(mod: DashboardModule) {
-    switch (mod.id) {
-      case 'stats':
-        return (
-          <div className="jp-stat-grid">
-            {[
-              { label: 'Total Contacts', value: stats.contacts.toLocaleString(), change: stats.contacts > 0 ? 'Live' : 'Syncing', colorClass: 'cyan', icon: <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg> },
-              { label: 'Services Connected', value: stats.pipelines > 0 ? stats.pipelines.toLocaleString() : '4', change: 'Active', colorClass: 'green', icon: <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" /></svg> },
-              { label: 'Conversations', value: stats.conversations.toLocaleString(), change: stats.conversations > 0 ? 'Live' : 'Syncing', colorClass: 'purple', icon: <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg> },
-              { label: 'AI Credits', value: '$0.00', change: 'Active', colorClass: 'amber', icon: <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" /></svg> },
-            ].map(card => (
-              <div key={card.label} className={`jp-stat-card ${card.colorClass}`}>
-                <div className="jp-stat-header">
-                  <span className="jp-stat-label">{card.label}</span>
-                  <div className={`jp-stat-icon ${card.colorClass}`}>{card.icon}</div>
-                </div>
-                <div className="jp-stat-value">{card.value}</div>
-                <span className="jp-stat-change up">{card.change}</span>
-              </div>
-            ))}
-          </div>
-        )
-
-      case 'cro9':
-        return (
-          <div className="jp-card h-full">
-            <div className="jp-card-header">
-              <h6 className="flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-core-green" />
-                CRO9 Analytics
-              </h6>
-              <div className="flex items-center gap-2">
-                {/* Site selector */}
-                {cro9Sites.length > 1 && (
-                  <select
-                    value={cro9ActiveSite || ''}
-                    onChange={e => { setCro9ActiveSite(e.target.value); loadCro9SiteData(e.target.value) }}
-                    className="bg-core-card border border-core-border rounded-md px-2 py-1 text-xs text-core-text-dim outline-none"
-                  >
-                    {cro9Sites.map(s => (
-                      <option key={s.id} value={s.id}>{s.domain}</option>
-                    ))}
-                  </select>
-                )}
-                <Link href="/dashboard/cro9-engine" className="jp-btn-outline text-xs px-3 py-1 no-underline">
-                  Full View
-                </Link>
-              </div>
-            </div>
-            <div className="jp-card-body">
-              {cro9Sites.length === 0 ? (
-                <div className="text-center py-8">
-                  <Search className="w-8 h-8 mx-auto text-core-border mb-3" />
-                  <p className="text-sm text-core-text-dim mb-2">No sites connected to CRO9</p>
-                  <Link href="/dashboard/cro9-engine/new" className="text-xs text-core-green hover:underline no-underline">
-                    Add your first site
-                  </Link>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {/* Metric toggles */}
-                  <div className="flex flex-wrap gap-2">
-                    {[
-                      { key: 'clicks', label: 'Clicks', color: 'core-cyan' },
-                      { key: 'impressions', label: 'Impressions', color: 'core-green' },
-                      { key: 'position', label: 'Position', color: 'core-amber' },
-                      { key: 'ctr', label: 'CTR', color: 'core-purple' },
-                      { key: 'tasks', label: 'Tasks', color: 'core-red' },
-                    ].map(t => (
-                      <button
-                        key={t.key}
-                        onClick={() => setCro9Toggles(prev => ({ ...prev, [t.key]: !prev[t.key] }))}
-                        className={[
-                          'flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-all cursor-pointer',
-                          cro9Toggles[t.key]
-                            ? `bg-${t.color}/10 text-${t.color} border-${t.color}/30`
-                            : 'bg-transparent text-core-text-muted border-core-border',
-                        ].join(' ')}
-                      >
-                        {cro9Toggles[t.key]
-                          ? <ToggleRight className="w-3 h-3" />
-                          : <ToggleLeft className="w-3 h-3" />}
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* KPI row */}
-                  {cro9Chart.length > 0 && (
-                    <div className="grid grid-cols-4 gap-3">
-                      {[
-                        {
-                          label: 'Clicks',
-                          value: cro9Chart.reduce((s, r) => s + (r.clicks || 0), 0),
-                          visible: cro9Toggles.clicks,
-                          icon: MousePointer,
-                          color: 'core-cyan',
-                        },
-                        {
-                          label: 'Impressions',
-                          value: cro9Chart.reduce((s, r) => s + (r.impressions || 0), 0),
-                          visible: cro9Toggles.impressions,
-                          icon: Eye,
-                          color: 'core-green',
-                        },
-                        {
-                          label: 'Avg Position',
-                          value: cro9Chart.length > 0
-                            ? (cro9Chart.reduce((s, r) => s + (r.position || 0), 0) / cro9Chart.length).toFixed(1)
-                            : '0',
-                          visible: cro9Toggles.position,
-                          icon: TrendingUp,
-                          color: 'core-amber',
-                        },
-                        {
-                          label: 'Avg CTR',
-                          value: cro9Chart.length > 0
-                            ? (cro9Chart.reduce((s, r) => s + (r.ctr || 0), 0) / cro9Chart.length * 100).toFixed(1) + '%'
-                            : '0%',
-                          visible: cro9Toggles.ctr,
-                          icon: ArrowUpRight,
-                          color: 'core-purple',
-                        },
-                      ]
-                        .filter(k => k.visible)
-                        .map(k => (
-                          <div key={k.label} className="p-3 rounded-lg bg-core-card-hover border border-core-border">
-                            <div className="flex items-center gap-1.5 mb-1">
-                              <k.icon className={`w-3.5 h-3.5 text-${k.color}`} />
-                              <span className="text-[11px] text-core-text-muted">{k.label}</span>
-                            </div>
-                            <div className={`text-lg font-bold text-${k.color}`}>
-                              {typeof k.value === 'number' ? k.value.toLocaleString() : k.value}
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-
-                  {/* Mini sparkline chart */}
-                  {cro9Toggles.clicks && cro9Chart.length > 0 && (
-                    <div className="h-20 flex items-end gap-0.5">
-                      {cro9Chart.slice(-28).map((row, i) => {
-                        const max = Math.max(...cro9Chart.slice(-28).map(r => r.clicks || 1))
-                        const pct = max > 0 ? ((row.clicks || 0) / max) * 100 : 0
-                        return (
-                          <div
-                            key={i}
-                            className="flex-1 bg-core-cyan/30 rounded-t-sm hover:bg-core-cyan/50 transition-colors"
-                            style={{ height: `${Math.max(pct, 2)}%` }}
-                            title={`${row.date}: ${row.clicks} clicks`}
-                          />
-                        )
-                      })}
-                    </div>
-                  )}
-
-                  {/* Top tasks */}
-                  {cro9Toggles.tasks && cro9Tasks.length > 0 && (
-                    <div>
-                      <div className="text-[11px] text-core-text-muted font-semibold uppercase tracking-wider mb-2">
-                        Top Opportunities
-                      </div>
-                      <div className="space-y-1.5">
-                        {cro9Tasks.slice(0, 5).map((task, i) => (
-                          <div key={i} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-core-card-hover border border-core-border">
-                            <span className={[
-                              'px-1.5 py-0.5 rounded text-[10px] font-bold',
-                              task.bucket === 'CTR_FIX' ? 'bg-core-cyan/10 text-core-cyan' :
-                              task.bucket === 'POSITION_CLIMB' ? 'bg-core-amber/10 text-core-amber' :
-                              task.bucket === 'RELEVANCE_REBUILD' ? 'bg-core-purple/10 text-core-purple' :
-                              task.bucket === 'THIN_CONTENT' ? 'bg-core-red/10 text-core-red' :
-                              'bg-core-green/10 text-core-green',
-                            ].join(' ')}>
-                              {task.bucket.replace(/_/g, ' ')}
-                            </span>
-                            <div className="flex-1 min-w-0">
-                              <div className="text-[12px] text-core-text truncate">{task.primary_keyword}</div>
-                              <div className="text-[10px] text-core-text-muted truncate">{task.url}</div>
-                            </div>
-                            <div className="flex gap-3 text-[11px] text-core-text-muted shrink-0">
-                              <span title="Score">{(task.score * 100).toFixed(0)}</span>
-                              <span title="Position">P{task.position?.toFixed(1)}</span>
-                              <span title="CTR Gap" className={task.ctr_gap > 0.1 ? 'text-core-red' : ''}>
-                                {task.ctr_gap > 0 ? `-${(task.ctr_gap * 100).toFixed(0)}%` : ''}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {cro9Loading && (
-                    <div className="text-center py-4 text-core-text-muted text-xs">Loading...</div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        )
-
-      case 'actions':
-        return (
-          <div className="jp-card h-full">
-            <div className="jp-card-header"><h6>Quick Actions</h6></div>
-            <div className="jp-card-body flex flex-col gap-2">
-              {[
-                { label: 'New Contact',     href: '/dashboard/contacts',  className: 'bg-core-cyan/10 text-core-cyan border border-core-cyan/20' },
-                { label: 'Run Workflow',    href: '/dashboard/workflows', className: 'bg-core-green/10 text-core-green border border-core-green/20' },
-                { label: 'Chat with Jaxx', href: '/dashboard/chat',      className: 'bg-core-purple/10 text-core-purple border border-core-purple/20' },
-                { label: 'Training Center', href: '/dashboard/training', className: 'bg-core-amber/10 text-core-amber border border-core-amber/20' },
-              ].map(a => (
-                <Link
-                  key={a.label}
-                  href={a.href}
-                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg no-underline text-sm font-semibold transition-opacity hover:opacity-80 ${a.className}`}
-                >
-                  {a.label}
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </Link>
-              ))}
-            </div>
-          </div>
-        )
-
-      case 'status':
-        return (
-          <div className="jp-card h-full">
-            <div className="jp-card-header"><h6>System Status</h6></div>
-            <div className="jp-card-body flex flex-col gap-3.5">
-              {[
-                { label: '0nMCP Engine',    active: mcpStatus === 'online' },
-                { label: 'Vault Encryption', active: true },
-                { label: 'Webhook Handlers', active: true },
-                { label: 'CRM Sync',         active: stats.contacts > 0 || stats.pipelines > 0 },
-              ].map(s => (
-                <div key={s.label}>
-                  <div className="flex justify-between mb-1.5">
-                    <span className="text-[0.8125rem] text-core-text-dim">{s.label}</span>
-                    <span className={`text-[0.6875rem] font-semibold ${s.active ? 'text-core-green' : 'text-core-text-muted'}`}>
-                      {s.active ? 'Active' : 'Inactive'}
-                    </span>
-                  </div>
-                  <div className="jp-progress">
-                    <div
-                      className={`jp-progress-bar ${s.active ? 'green' : ''}`}
-                      style={{ width: s.active ? '100%' : '0%', background: s.active ? undefined : 'var(--jp-border-hi)' }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )
-
-      case 'activity':
-        return (
-          <div className="jp-card h-full">
-            <div className="jp-card-header"><h6>Recent Activity</h6></div>
-            <ul className="jp-activity-list">
-              {activity.length === 0 ? (
-                <li className="jp-activity-item justify-center text-core-text-muted text-[0.8125rem]">
-                  No recent activity
-                </li>
-              ) : (
-                activity.map((a, i) => (
-                  <li key={i} className="jp-activity-item">
-                    <span className={`jp-activity-dot ${a.dot}`} />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-[0.8125rem] font-semibold text-core-text">{a.text}</div>
-                      <div className="text-xs text-core-text-muted truncate">{a.meta}</div>
-                    </div>
-                    <span className="text-[0.6875rem] text-core-text-muted shrink-0">{a.time}</span>
-                  </li>
-                ))
-              )}
-            </ul>
-          </div>
-        )
-
-      case 'training':
-        return (
-          <div className="jp-card h-full">
-            <div className="jp-card-header">
-              <h6>Training Center</h6>
-              <Link href="/dashboard/training" className="jp-btn-outline text-xs px-3 py-1 no-underline">View All</Link>
-            </div>
-            <div className="jp-card-body">
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  { label: 'K-Layers',  value: String(kLayerCount),                                    colorClass: 'text-core-cyan' },
-                  { label: 'Contacts',  value: stats.contacts > 0 ? stats.contacts.toLocaleString() : '0', colorClass: 'text-core-green' },
-                  { label: 'Pipelines', value: String(stats.pipelines),                                 colorClass: 'text-core-amber' },
-                  { label: 'Tier',      value: String(stats.tierLevel ?? 0),                            colorClass: 'text-core-purple' },
-                ].map(s => (
-                  <div key={s.label} className="p-3 rounded-lg bg-core-card-hover border border-core-border">
-                    <div className={`text-xl font-bold ${s.colorClass}`}>{s.value}</div>
-                    <div className="text-xs text-core-text-muted mt-0.5">{s.label}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )
-
-      case 'integrations':
-        return (
-          <div className="jp-card h-full">
-            <div className="jp-card-header">
-              <h6>Integrations</h6>
-              <Link href="/dashboard/integrations" className="jp-btn-outline text-xs px-3 py-1 no-underline">Manage</Link>
-            </div>
-            <div className="jp-card-body flex flex-col gap-2">
-              {[
-                { name: 'CRM',     status: 'Connected',                                      online: true },
-                { name: 'Stripe',  status: 'Connected',                                      online: true },
-                { name: 'Supabase', status: 'Connected',                                     online: true },
-                { name: '0nMCP',   status: mcpStatus === 'online' ? 'Online' : 'Offline',    online: mcpStatus === 'online' },
-              ].map(s => (
-                <div key={s.name} className="flex justify-between py-2 border-b border-core-border">
-                  <span className="text-[0.8125rem] text-core-text-dim">{s.name}</span>
-                  <span className={`text-xs font-semibold ${s.online ? 'text-core-green' : 'text-core-red'}`}>{s.status}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )
-
-      case 'crm':
-        return (
-          <div className="jp-card h-full">
-            <div className="jp-card-header">
-              <h6>CRM Overview</h6>
-              <Link href="/dashboard/contacts" className="jp-btn-outline text-xs px-3 py-1 no-underline">View All</Link>
-            </div>
-            <div className="jp-card-body flex flex-col gap-3">
-              {[
-                { label: 'Contacts',      value: stats.contacts.toLocaleString() },
-                { label: 'Pipelines',     value: stats.pipelines.toLocaleString() },
-                { label: 'Opportunities', value: stats.opportunities.toLocaleString() },
-                { label: 'Conversations', value: stats.conversations.toLocaleString() },
-              ].map(s => (
-                <div key={s.label} className="flex justify-between items-center">
-                  <span className="text-[0.8125rem] text-core-text-dim">{s.label}</span>
-                  <span className="text-base font-bold text-core-text">{s.value}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )
-
-      default:
-        return <div className="jp-card"><div className="jp-card-body">Module: {mod.id}</div></div>
-    }
-  }
-
-  const visibleModules = modules.filter(m => m.visible)
+  const apps = hub?.apps ?? []
+  const projects = hub?.projects ?? []
+  const desks = hub?.desks ?? []
+  const recent = hub?.recent ?? []
+  const leftOff = hub?.leftOff ?? []
+  const first = (hub?.name || '').trim().split(/\s+/)[0]
+  const shownApps = allApps ? apps : apps.slice(0, 18)
 
   return (
-    <div className="max-w-[1200px] mx-auto animate-fade-in">
-      {/* Page Header */}
-      <div className="jp-page-header flex items-center justify-between">
-        <div>
-          <h1 className="jp-page-title">
-            Welcome back, <span className="text-core-green">{userName}</span>
-          </h1>
-          <p className="jp-page-subtitle">
-            Your command center overview
-            {debugInfo.locationId ? (
-              <span className="ml-3 text-[0.65rem] text-core-text-muted font-mono">
-                {'Location: ' + String(debugInfo.locationId).slice(0, 20) + (String(debugInfo.locationId).length > 20 ? '...' : '')}
-                {debugInfo.pitAvailable ? ' · PIT ✓' : ' · PIT ✗'}
-              </span>
-            ) : null}
-            {debugInfo.debug ? (
-              <span className="ml-2 text-[0.65rem] text-core-amber font-mono">
-                {'(' + String((debugInfo.debug as Record<string, string>)?.userEmail || 'unknown') + ')'}
-              </span>
-            ) : null}
-            {debugInfo.error ? (
-              <span className="ml-2 text-[0.65rem] text-core-red font-mono">
-                {'Error: ' + String(debugInfo.error).slice(0, 40)}
-              </span>
-            ) : null}
-          </p>
+    <div className="min-h-screen bg-core-bg text-core-text">
+      <header className="sticky top-0 z-20 border-b border-core-border bg-core-bg">
+        <div className="max-w-7xl mx-auto px-4 md:px-6 h-14 flex items-center gap-3">
+          <Link href="/dashboard" className="flex items-center gap-2 no-underline">
+            <span className="w-7 h-7 rounded-lg bg-core-green text-core-bg text-xs font-bold flex items-center justify-center">0n</span>
+            <span className="text-base font-semibold text-core-text">0nCore</span>
+          </Link>
+          <span className={`hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full ${hub?.connected ? 'bg-core-green/10 text-core-green' : 'bg-[#fbbf24]/10 text-[#fbbf24]'}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${hub?.connected ? 'bg-core-green' : 'bg-[#fbbf24]'}`} />
+            {loading ? 'Reaching 0n3' : hub?.connected ? `0n3 connected · ${apps.length} apps` : '0n3 not connected'}
+          </span>
+          <nav className="ml-auto flex items-center gap-1">
+            <Link href="/dashboard/classic" className={BTN_GHOST}><LayoutGrid className="w-4 h-4" /><span className="hidden md:inline">All tools</span></Link>
+            <a href={`${ON3}/ai`} target="_blank" rel="noopener noreferrer" className={BTN_GHOST}><Bot className="w-4 h-4" /><span className="hidden md:inline">AI settings</span></a>
+            <button type="button" onClick={load} aria-label="Refresh" className={BTN_GHOST}><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /></button>
+            <button type="button" onClick={signOut} aria-label="Sign out" className={BTN_GHOST}><LogOut className="w-4 h-4" /></button>
+          </nav>
         </div>
+      </header>
 
-        <div className="flex items-center gap-3">
-          {/* Refresh Button */}
-          <button
-            onClick={loadDashboardData}
-            disabled={refreshing}
-            className={[
-              'flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border text-[0.8rem] font-semibold transition-all',
-              refreshing
-                ? 'border-core-green-dim bg-core-green/10 text-core-green cursor-not-allowed'
-                : 'border-core-border bg-transparent text-core-text-muted hover:text-core-text cursor-pointer',
-            ].join(' ')}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            {refreshing ? 'Refreshing...' : 'Refresh'}
-          </button>
-
-          {lastRefresh && (
-            <span className="text-[0.65rem] text-core-text-muted">
-              Last: {lastRefresh}
-            </span>
-          )}
-
-          <button
-            onClick={() => setEditMode(!editMode)}
-            className={[
-              'px-3.5 py-1.5 rounded-lg border text-[0.8rem] font-semibold cursor-pointer transition-all',
-              editMode
-                ? 'border-core-green-dim bg-core-green/10 text-core-green'
-                : 'border-core-border bg-transparent text-core-text-muted hover:text-core-text',
-            ].join(' ')}
-          >
-            {editMode ? 'Done' : 'Customize'}
-          </button>
-
-          {/* MCP Status Indicator */}
-          <div className="flex items-center gap-2">
-            <span
-              className={[
-                'w-2 h-2 rounded-full',
-                mcpStatus === 'online'  ? 'bg-core-green shadow-[0_0_8px_rgba(110,224,90,0.4)]' : '',
-                mcpStatus === 'offline' ? 'bg-core-red'   : '',
-                mcpStatus === 'checking'? 'bg-core-amber' : '',
-              ].join(' ')}
-            />
-            <span className="text-[0.8125rem] text-core-text-dim">
-              0nMCP {mcpStatus === 'checking' ? '...' : mcpStatus}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Edit Mode: Module toggle bar */}
-      {editMode && (
-        <div className="flex flex-wrap gap-1.5 px-4 py-3 mb-4 rounded-xl bg-core-surface border border-core-border">
-          <span className="text-xs text-core-text-muted font-semibold mr-2 self-center">MODULES:</span>
-          {modules.map(m => (
-            <button
-              key={m.id}
-              onClick={() => toggleModule(m.id)}
-              className={[
-                'px-3 py-1 rounded-md border text-xs font-semibold cursor-pointer transition-all',
-                m.visible
-                  ? 'border-core-green/30 bg-core-green/10 text-core-green'
-                  : 'border-core-border bg-transparent text-core-text-muted',
-              ].join(' ')}
-            >
-              {m.visible ? '✓' : '○'} {m.title}
-            </button>
-          ))}
-          <button
-            onClick={resetLayout}
-            className="px-3 py-1 rounded-md border border-core-red/30 bg-core-red/8 text-core-red text-xs font-semibold cursor-pointer ml-auto transition-all hover:bg-core-red/15"
-          >
-            Reset
-          </button>
-        </div>
-      )}
-
-      {/* Module Grid */}
-      <div className="grid grid-cols-3 gap-4">
-        {visibleModules.map(mod => (
-          <div
-            key={mod.id}
-            draggable={editMode}
-            onDragStart={e => handleDragStart(e, mod.id)}
-            onDragEnd={handleDragEnd}
-            onDragOver={e => handleDragOver(e, mod.id)}
-            onDrop={e => handleDrop(e, mod.id)}
-            className={[
-              sizeToColSpan(mod.size),
-              'relative transition-[transform,box-shadow] duration-150 rounded-xl',
-              editMode ? 'cursor-grab' : 'cursor-default',
-              dragOverId === mod.id ? 'outline outline-2 outline-core-green outline-offset-2' : '',
-              dragId === mod.id ? 'opacity-40' : 'opacity-100',
-            ].join(' ')}
-          >
-            {/* Edit mode controls */}
-            {editMode && (
-              <div className="absolute top-1.5 right-1.5 flex gap-1 z-10">
-                <button
-                  onClick={() => cycleSize(mod.id)}
-                  title={`Size: ${mod.size}`}
-                  className="w-6 h-6 rounded flex items-center justify-center border border-core-border bg-core-surface text-core-text-muted text-[0.6rem] font-bold cursor-pointer font-mono"
-                >
-                  {mod.size === 'full' ? '3' : mod.size === 'half' ? '2' : '1'}
-                </button>
-                <button
-                  onClick={() => toggleModule(mod.id)}
-                  title="Hide module"
-                  className="w-6 h-6 rounded flex items-center justify-center border border-core-red/30 bg-core-red/8 text-core-red cursor-pointer hover:bg-core-red/15"
-                >
-                  <X className="w-3 h-3" />
+      <main className="max-w-7xl mx-auto px-4 md:px-6 py-6 md:py-8 space-y-8">
+        {/* Ask + pick up */}
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className={`${CARD} lg:col-span-2 space-y-4`}>
+            <div>
+              <h1 className="text-3xl font-semibold tracking-tight text-core-text">{first ? `Welcome back, ${first}` : 'Welcome back'}</h1>
+              <p className="mt-2 text-sm text-core-text-dim leading-relaxed">
+                {loading ? 'Reading your account from 0n3.' : hub?.connected ? hub.say : hub?.reason}
+              </p>
+            </div>
+            <div className="rounded-lg border border-core-border bg-core-bg focus-within:border-core-green/40 transition-all duration-150">
+              <textarea
+                value={ask}
+                onChange={(e) => setAsk(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
+                rows={3}
+                placeholder="Ask 0n3 anything, or describe what you want built."
+                aria-label="Ask 0n3"
+                className="w-full resize-none bg-transparent px-4 pt-3 text-sm text-core-text placeholder:text-core-text-muted focus:outline-none"
+              />
+              <div className="flex items-center justify-between gap-3 px-3 pb-3">
+                <span className="text-xs text-core-text-muted">0n3 picks the best AI you have for each request.</span>
+                <button type="button" onClick={send} disabled={asking || !ask.trim() || !hub?.connected} className={BTN_PRIMARY}>
+                  {asking ? <Loader2 className="w-4 h-4 animate-spin" /> : <CornerDownLeft className="w-4 h-4" />}
+                  {asking ? 'Working' : 'Ask'}
                 </button>
               </div>
+            </div>
+            {answer && (
+              <div className={`rounded-lg border p-4 ${answer.ok ? 'border-core-border bg-core-bg' : 'border-[#f87171]/20 bg-[#f87171]/10'}`}>
+                {answer.ok ? (
+                  <>
+                    <p className="text-sm text-core-text whitespace-pre-wrap leading-relaxed">{answer.answer}</p>
+                    <p className="mt-3 flex items-center gap-1.5 text-xs text-core-text-muted">
+                      <Sparkles className="w-3.5 h-3.5 text-core-green" />
+                      {[answer.by && `Answered by ${answer.by}`, answer.cost, answer.ms ? `${(answer.ms / 1000).toFixed(1)} s` : ''].filter(Boolean).join(' · ')}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-[#f87171]">{answer.error || '0n3 could not answer that.'}</p>
+                )}
+              </div>
             )}
-            {renderModule(mod)}
           </div>
-        ))}
-      </div>
+
+          <div className={`${CARD} space-y-3`}>
+            <h2 className="flex items-center gap-2 text-base font-medium text-core-text"><History className="w-4 h-4 text-core-green" />Pick up where you left off</h2>
+            {leftOff.length === 0 && <p className="text-sm text-core-text-dim">{loading ? 'Loading.' : 'No saved pages yet. When an AI finishes work on a project, it writes where it stopped here.'}</p>}
+            <ul className="space-y-2">
+              {leftOff.map((p) => (
+                <li key={p.name}>
+                  <a href={`${ON3}/left-off`} target="_blank" rel="noopener noreferrer" className="group flex items-center justify-between gap-3 rounded-lg border border-core-border bg-core-bg px-3 py-2.5 no-underline hover:border-core-border-hi transition-all duration-150">
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-core-text">{p.name}</span>
+                      <span className="block text-xs text-core-text-muted">{[ago(p.updated), p.by && `by ${p.by}`].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    <ArrowUpRight className="w-4 h-4 shrink-0 text-core-text-muted group-hover:text-core-green" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* Counts */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            { label: 'Apps connected', value: apps.length, icon: Plug },
+            { label: 'Projects', value: projects.length, icon: FolderKanban },
+            { label: 'AIs active now', value: recent.filter((r) => r.active).length, icon: Bot },
+            { label: 'Desks online', value: `${desks.filter((d) => d.online).length} of ${desks.length}`, icon: Monitor },
+          ].map((s) => (
+            <div key={s.label} className={CARD}>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-core-text-muted">{s.label}</span>
+                <s.icon className="w-4 h-4 text-core-text-muted" />
+              </div>
+              <div className="mt-2 text-3xl font-semibold tracking-tight text-core-text">{loading ? '–' : s.value}</div>
+            </div>
+          ))}
+        </section>
+
+        {/* Projects · AIs */}
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className={`${CARD} space-y-3`}>
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-base font-medium text-core-text"><FolderKanban className="w-4 h-4 text-core-green" />Projects</h2>
+              <a href={`${ON3}/projects`} target="_blank" rel="noopener noreferrer" className={BTN_GHOST}>Open all<ArrowUpRight className="w-3.5 h-3.5" /></a>
+            </div>
+            {projects.length === 0 && <p className="text-sm text-core-text-dim">{loading ? 'Loading.' : 'No projects yet.'}</p>}
+            <ul className="divide-y divide-core-border">
+              {projects.slice(0, 8).map((p) => (
+                <li key={p.slug || p.name} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm text-core-text">{p.name}</span>
+                    <span className="block text-xs text-core-text-muted">Updated {ago(p.updated)}</span>
+                  </span>
+                  {p.sessions > 0 && <span className="shrink-0 inline-flex items-center bg-core-green/10 text-core-green text-xs font-medium px-2.5 py-0.5 rounded-full">{p.sessions} {p.sessions === 1 ? 'AI' : 'AIs'}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className={`${CARD} space-y-3`}>
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-base font-medium text-core-text"><Bot className="w-4 h-4 text-core-green" />Your AIs</h2>
+              <a href={`${ON3}/sessions`} target="_blank" rel="noopener noreferrer" className={BTN_GHOST}>Sessions<ArrowUpRight className="w-3.5 h-3.5" /></a>
+            </div>
+            {recent.length === 0 && <p className="text-sm text-core-text-dim">{loading ? 'Loading.' : 'No AI has used your account in the last day.'}</p>}
+            <ul className="divide-y divide-core-border">
+              {recent.slice(0, 6).map((r, i) => (
+                <li key={`${r.who}-${i}`} className="flex items-start gap-3 py-2.5">
+                  <span className={`mt-1.5 w-2 h-2 shrink-0 rounded-full ${r.active ? 'bg-core-green' : 'bg-core-border-hi'}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm text-core-text">{r.who}</span>
+                    <span className="block truncate text-xs text-core-text-muted">{[r.project, r.last].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-core-text-muted">{ago(r.when)}</span>
+                </li>
+              ))}
+            </ul>
+            <a href={`${ON3}/install`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-lg border border-dashed border-core-border px-3 py-2.5 text-sm text-core-text-dim no-underline hover:border-core-green/40 hover:text-core-text transition-all duration-150">
+              <Plus className="w-4 h-4 text-core-green" />Add 0n3 to another AI
+            </a>
+          </div>
+        </section>
+
+        {/* Desks · Apps */}
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className={`${CARD} space-y-3`}>
+            <h2 className="flex items-center gap-2 text-base font-medium text-core-text"><Monitor className="w-4 h-4 text-core-green" />Desks</h2>
+            {desks.length === 0 && <p className="text-sm text-core-text-dim">{loading ? 'Loading.' : 'No desk yet. A desk is a computer of yours that does the work you send it.'}</p>}
+            <ul className="space-y-2">
+              {desks.map((d) => (
+                <li key={d.machine} className="flex items-center justify-between gap-3 rounded-lg border border-core-border bg-core-bg px-3 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm text-core-text">{d.machine}</span>
+                    <span className="block text-xs text-core-text-muted">{d.online ? 'Ready now' : `Last seen ${ago(d.lastSeen)}`}</span>
+                  </span>
+                  <span className={`shrink-0 inline-flex items-center text-xs font-medium px-2.5 py-0.5 rounded-full ${d.online ? 'bg-core-green/10 text-core-green' : 'bg-core-card-hover text-core-text-muted'}`}>{d.online ? 'Online' : 'Offline'}</span>
+                </li>
+              ))}
+            </ul>
+            <a href={`${ON3}/download`} target="_blank" rel="noopener noreferrer" className={BTN_GHOST}><Plus className="w-4 h-4" />Add a desk</a>
+          </div>
+
+          <div className={`${CARD} lg:col-span-2 space-y-3`}>
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-base font-medium text-core-text"><Boxes className="w-4 h-4 text-core-green" />Connected apps</h2>
+              <a href={`${ON3}/connect`} target="_blank" rel="noopener noreferrer" className={BTN_GHOST}><Plus className="w-4 h-4" />Connect an app</a>
+            </div>
+            {apps.length === 0 && <p className="text-sm text-core-text-dim">{loading ? 'Loading.' : 'Nothing connected yet. Connect one app and every AI you use can work in it.'}</p>}
+            <div className="flex flex-wrap gap-2">
+              {shownApps.map((a) => (
+                <span key={a} className="inline-flex items-center rounded-full border border-core-border bg-core-bg px-2.5 py-1 text-xs text-core-text-dim">{pretty(a)}</span>
+              ))}
+              {apps.length > 18 && (
+                <button type="button" onClick={() => setAllApps((v) => !v)} className="inline-flex items-center rounded-full bg-core-green/10 px-2.5 py-1 text-xs font-medium text-core-green">
+                  {allApps ? 'Show fewer' : `+${apps.length - 18} more`}
+                </button>
+              )}
+            </div>
+            {(hub?.crm?.length ?? 0) > 0 && (
+              <p className="flex items-start gap-2 pt-1 text-xs text-core-text-muted">
+                <ShieldCheck className="mt-0.5 w-3.5 h-3.5 shrink-0 text-core-green" />
+                <span>CRM accounts: {hub!.crm!.map((c) => c.name).join(', ')}</span>
+              </p>
+            )}
+          </div>
+        </section>
+
+        {hub?.at && <p className="text-xs text-core-text-muted">Read from 0n3 at {new Date(hub.at).toLocaleTimeString()}.</p>}
+      </main>
     </div>
   )
 }

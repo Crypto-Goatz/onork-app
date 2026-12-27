@@ -1074,6 +1074,10 @@
    "access": "user",
    "why": "App JWT (HS256, APP_JWT_SECRET, constant-time verify); rows scoped to claims.companyId + claims.sub. Probe: 401."
   },
+  "app/api/dashboard/on3/route.ts": {
+   "access": "user",
+   "why": "getAuthContext (verified Supabase session) in GET and POST; calls 0n3 only with that person's own 0n token (on3TokenFor). Probe: 401 no cookie."
+  },
   "app/api/dashboard/stats/route.ts": {
    "access": "user",
    "why": "getAuthContext (verified Supabase session); x-location-id checked by canUseLocation; house location stripped for non-admins. Probe: 401 no cookie / 401 forged."

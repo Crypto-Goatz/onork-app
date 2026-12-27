@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense, useEffect, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import type { User } from '@supabase/supabase-js'
 import Sidebar from './components/Sidebar'
@@ -41,6 +41,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const supabase = createClient()
   const searchParams = useSearchParams()
+  const pathname = usePathname()
 
   // Detect CRM iframe embed mode
   const isEmbed = searchParams.get('embed') === 'true'
@@ -196,6 +197,11 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
         </div>
       </RoleContext.Provider>
     )
+  }
+
+  // The home screen is the new face: it draws its own top bar, so no sidebar here.
+  if (pathname === '/dashboard') {
+    return <RoleContext.Provider value={roleState}>{children}</RoleContext.Provider>
   }
 
   // Horizontal layout
