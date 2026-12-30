@@ -13,10 +13,6 @@
       "schedule": "0 8 * * *"
     },
     {
-      "path": "/api/cron/blog",
-      "schedule": "0 6 * * *"
-    },
-    {
       "path": "/api/cron/blog-images",
       "schedule": "20 * * * *"
     },
