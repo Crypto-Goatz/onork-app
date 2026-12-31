@@ -261,6 +261,9 @@ export async function provisionSubLocation(userId: string): Promise<ProvisionRes
       const { backfillLocation } = await import('./snapshot/backfill')
       const stamped = await backfillLocation(newLocationId, {
         '0ncore_location_id': newLocationId,
+        '0ncore_brand_name': businessName,
+        '0ncore_brand_sender_name': businessName,
+        '0ncore_brand_reply_email': String(profile.email ?? '').trim().toLowerCase(),
       })
       if (stamped.ok) {
         console.log(`[provision] managed values: ${stamped.result.created.length} created, ${stamped.result.corrected.length} corrected, ${stamped.result.skipped.length} already present`)

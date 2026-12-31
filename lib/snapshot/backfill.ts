@@ -31,6 +31,8 @@ export interface ManagedValue {
   /** Recorded for the release manifest — what shipped when. */
   since: string
   notes?: string
+  /** This location's identity: an override always replaces whatever is there. */
+  identity?: boolean
 }
 
 /**
@@ -44,10 +46,24 @@ export const MANAGED_VALUES: ManagedValue[] = [
   { name: '0ncore_version', defaultValue: '1.0.0', since: '1.0.0',
     notes: 'Which managed-layer release this location is on. Stamped at provisioning; a push cannot update it.' },
   { name: '0ncore_api_endpoint', defaultValue: 'https://app.0ncore.com/api', since: '1.0.0' },
-  { name: '0ncore_location_id', defaultValue: '', since: '1.0.0',
+  { name: '0ncore_location_id', defaultValue: '', since: '1.0.0', identity: true,
     notes: 'Filled per location at provisioning. Workflows must never hardcode an id.' },
   { name: '0ncore_enabled', defaultValue: 'true', since: '1.0.0',
     notes: 'Per-location kill switch for the managed layer.' },
+
+  // BRAND (1.1.0, 2026-12-30). What a snapshot-carried workflow or agent uses to speak as the
+  // account it is running in. The template holds neutral defaults; provisioning writes the
+  // account's own, and a value the customer changed afterwards is never overwritten.
+  { name: '0ncore_brand_name', defaultValue: 'Your Business', since: '1.1.0' },
+  { name: '0ncore_brand_tagline', defaultValue: '', since: '1.1.0' },
+  { name: '0ncore_brand_logo_url', defaultValue: '', since: '1.1.0' },
+  { name: '0ncore_brand_color', defaultValue: '#111111', since: '1.1.0' },
+  { name: '0ncore_brand_sender_name', defaultValue: 'Your Business', since: '1.1.0' },
+  { name: '0ncore_brand_reply_email', defaultValue: '', since: '1.1.0' },
+  { name: '0ncore_brand_phone', defaultValue: '', since: '1.1.0' },
+  { name: '0ncore_brand_website', defaultValue: '', since: '1.1.0' },
+  { name: '0ncore_brand_booking_url', defaultValue: '', since: '1.1.0' },
+  { name: '0ncore_brand_signature', defaultValue: '', since: '1.1.0' },
 ]
 
 export interface BackfillResult {
@@ -91,7 +107,11 @@ export async function backfillLocation(
       // here left every such account pointing its workflows at the template (found 2026-12-30).
       const want = overrides[v.name]
       const row = rows.find((c) => c.name === v.name)
-      if (want !== undefined && row?.id && String(row.value ?? '') !== want) {
+      // Identity is always corrected. Anything else is corrected only while it still holds the
+      // template's default — once the customer has set it, it is theirs.
+      const current = String(row?.value ?? '')
+      const mayReplace = v.identity || current === v.defaultValue
+      if (want !== undefined && want !== '' && row?.id && current !== want && mayReplace) {
         const fixed = await crmPutRaw(
           `/locations/${encodeURIComponent(locationId)}/customValues/${encodeURIComponent(row.id)}`,
           locationId,
