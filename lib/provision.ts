@@ -263,7 +263,7 @@ export async function provisionSubLocation(userId: string): Promise<ProvisionRes
         '0ncore_location_id': newLocationId,
       })
       if (stamped.ok) {
-        console.log(`[provision] managed values: ${stamped.result.created.length} created, ${stamped.result.skipped.length} already present`)
+        console.log(`[provision] managed values: ${stamped.result.created.length} created, ${stamped.result.corrected.length} corrected, ${stamped.result.skipped.length} already present`)
         if (stamped.result.failed.length) {
           errors.push(...stamped.result.failed.map((f) => `Managed value ${f.name}: ${f.error}`))
         }

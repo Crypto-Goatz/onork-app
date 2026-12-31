@@ -19,7 +19,7 @@
  * that it survives releases; a backfill that "corrects" them would destroy the
  * exact property being relied on. Repair is a separate, deliberate act.
  */
-import { crmGet, crmPostRaw } from '@/lib/crm'
+import { crmGet, crmPostRaw, crmPutRaw } from '@/lib/crm'
 
 /** Marks an asset as managed. Anything carrying it may be overwritten by a push. */
 export const MANAGED_PREFIX = '0ncore_'
@@ -54,6 +54,8 @@ export interface BackfillResult {
   locationId: string
   existing: number
   created: string[]
+  /** Present but wrong (an identity value inherited from the snapshot) and rewritten to this location's own. */
+  corrected: string[]
   skipped: string[]
   failed: { name: string; error: string }[]
 }
@@ -73,15 +75,37 @@ export async function backfillLocation(
     return { ok: false, error: `Could not read custom values (HTTP ${res.status}).` }
   }
 
-  const json = (await res.json().catch(() => ({}))) as { customValues?: { name?: string }[] }
-  const present = new Set((json.customValues ?? []).map((c) => String(c.name ?? '')))
+  const json = (await res.json().catch(() => ({}))) as { customValues?: { id?: string; name?: string; value?: string }[] }
+  const rows = json.customValues ?? []
+  const present = new Set(rows.map((c) => String(c.name ?? '')))
 
   const result: BackfillResult = {
-    locationId, existing: present.size, created: [], skipped: [], failed: [],
+    locationId, existing: present.size, created: [], corrected: [], skipped: [], failed: [],
   }
 
   for (const v of MANAGED_VALUES) {
-    if (present.has(v.name)) { result.skipped.push(v.name); continue }
+    if (present.has(v.name)) {
+      // A value that is this location's IDENTITY must be this location's, not whatever arrived.
+      // A snapshot copies the template's custom values into the new account, so a snapshot-made
+      // account arrives with the TEMPLATE's 0ncore_location_id already "present" — and skipping it
+      // here left every such account pointing its workflows at the template (found 2026-12-30).
+      const want = overrides[v.name]
+      const row = rows.find((c) => c.name === v.name)
+      if (want !== undefined && row?.id && String(row.value ?? '') !== want) {
+        const fixed = await crmPutRaw(
+          `/locations/${encodeURIComponent(locationId)}/customValues/${encodeURIComponent(row.id)}`,
+          locationId,
+          { name: v.name, value: want },
+        )
+        if (fixed.ok) result.corrected.push(v.name)
+        else {
+          const body = await fixed.text().catch(() => '')
+          result.failed.push({ name: v.name, error: `HTTP ${fixed.status} ${body.slice(0, 120)}` })
+        }
+        continue
+      }
+      result.skipped.push(v.name); continue
+    }
 
     // An override beats the default — that is how per-location identity
     // (0ncore_location_id) gets its value without a second pass.
